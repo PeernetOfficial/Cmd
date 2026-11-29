@@ -527,9 +527,9 @@ func userCommands(backend *core.Backend, input io.Reader, output io.Writer, term
 							targetBlocks += fmt.Sprintf("%d-%d", block.Offset, block.Limit)
 						}
 
-						textB += fmt.Sprintf("%-12s  %-12s  %-12s  %-17s %-3s  %-12d %-15d",
+						textB += fmt.Sprintf("%-12s  %-12s  %-12s  %-17s %-3s ",
 							shortenText(session.ID.String(), 8), shortenText(hex.EncodeToString(virtualConn.Peer.PublicKey), 8), shortenText(hex.EncodeToString(blockStats.BlockchainPublicKey), 8),
-							targetBlocks, direction, blockStats.LimitBlockCount, blockStats.MaxBlockSize)
+							targetBlocks, direction)
 
 						if blockStats.UDTConn != nil {
 							metrics := blockStats.UDTConn.Metrics
@@ -570,7 +570,7 @@ func userCommands(backend *core.Backend, input io.Reader, output io.Writer, term
 				fmt.Fprintf(output, "Lite ID       Peer          Hash          Way  File Size  Offset     Limit    | Write-Read    HS    Shut  ACK      NAK      ACK2     Data     Speed          %%       Started              Status\n%s", textF)
 			}
 			if textB != "" {
-				fmt.Fprintf(output, "Lite ID       Peer          Blockchain    Target Blocks     Way  Limit Count  Max Block Size  | Write-Read    HS    Shut  ACK      NAK      ACK2     Data     Speed          %%       Started              Status\n%s", textB)
+				fmt.Fprintf(output, "Lite ID       Peer          Blockchain    Target Blocks     Way  | Write-Read    HS    Shut  ACK      NAK      ACK2     Data     Speed          %%       Started              Status\n%s", textB)
 			}
 
 			if textF == "" && textB == "" {

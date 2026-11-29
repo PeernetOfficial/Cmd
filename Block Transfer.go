@@ -17,8 +17,6 @@ import (
 	"github.com/PeernetOfficial/core/protocol"
 )
 
-const maxBlockSize = 1 * 1024 * 1024
-
 // blockTransferStored requests a block of the blockchain from the peer and prints it. The blockchain is one that the peer stores a copy of.
 // The version and the height that the peer stores are read from its blockchain record, which a lookup in DHT B for the blockchain returns.
 func blockTransferStored(backend *core.Backend, peer *core.PeerInfo, blockchainPublicKey ed25519.PublicKey, blockNumber uint64, output io.Writer) {
@@ -56,29 +54,18 @@ func blockTransferStored(backend *core.Backend, peer *core.PeerInfo, blockchainP
 
 // blockTransfer requests a block of the blockchain in the given version from the peer and prints it.
 func blockTransfer(peer *core.PeerInfo, blockchainPublicKey ed25519.PublicKey, blockchainVersion, blockNumber uint64, output io.Writer) {
-	conn, _, err := peer.BlockTransferRequest(blockchainPublicKey, blockchainVersion, 1, maxBlockSize, []protocol.BlockRange{{Offset: uint64(blockNumber), Limit: 1}})
-	if err != nil {
-		fmt.Fprintf(output, "Error starting block transfer: %s\n", err.Error())
-		return
-	}
+	var data []byte
 
-	data, targetBlock, blockSize, availability, err := protocol.BlockTransferReadBlock(conn, maxBlockSize)
-	conn.Close()
+	height, err := peer.BlockDownload(blockchainPublicKey, blockchainVersion, []protocol.BlockRange{{Offset: blockNumber, Limit: 1}}, func(block []byte, number uint64) (err error) {
+		data = block
+		return nil
+	})
 
 	if err != nil {
-		fmt.Fprintf(output, "Error reading block (indicated block size %d) from remote: %s\n", blockSize, err.Error())
+		fmt.Fprintf(output, "Error block transfer: %s\n", err.Error())
 		return
-	} else if targetBlock.Limit != 1 || targetBlock.Offset != blockNumber {
-		fmt.Fprintf(output, "Error mismatch requested block %d with returned block %d (count %d)\n", blockNumber, targetBlock.Offset, targetBlock.Limit)
-		return
-	} else if availability == protocol.GetBlockStatusNotAvailable { // Block range not available
-		fmt.Fprintf(output, "Error requested block %d not available\n", blockNumber)
-		return
-	} else if availability == protocol.GetBlockStatusSizeExceed { // Block range exceeds size limit
-		fmt.Fprintf(output, "Error block %d reported by remote as exceeding size %d (limit %d)\n", blockNumber, blockSize, maxBlockSize)
-		return
-	} else if availability != protocol.GetBlockStatusAvailable {
-		fmt.Fprintf(output, "Error requested block %d unknown availability indicator %d\n", blockNumber, availability)
+	} else if data == nil {
+		fmt.Fprintf(output, "Error requested block %d is above the height %d that the peer stores\n", blockNumber, height)
 		return
 	}
 
