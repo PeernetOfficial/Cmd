@@ -295,17 +295,24 @@ func filterMessageIn(peer *core.PeerInfo, raw *protocol.MessageRaw, message inte
 	} else if relay, ok := message.(*protocol.MessageRelay); ok {
 		text += fmt.Sprintf("Fields:\n  Peer                            %s\n", hex.EncodeToString(relay.Peer))
 		text += fmt.Sprintf("  FORWARDED                       %t\n", relay.Forwarded)
+		text += fmt.Sprintf("  LITE                            %t\n", relay.Lite)
+		text += fmt.Sprintf("  FILE                            %t\n", relay.File)
 
 		// With the FORWARDED flag this peer is the end receiver: the embedded packet is a packet from the named peer to it, with the Peer ID of the relay that sent this message
-		// as additional authenticated data. Without the flag this peer is the relay, which cannot read the embedded packet.
+		// as additional authenticated data. With the LITE flag it is a lite packet. Without the FORWARDED flag this peer is the relay, which cannot read the embedded packet.
 		if relay.Forwarded {
 			privateKey, _ := peer.Backend.ExportPrivateKey()
-			var embedded *protocol.PacketRaw
 			keyPair, err := protocol.NewKeyPair(privateKey)
-			if err == nil {
-				embedded, err = protocol.PacketDecryptRelay(relay.EmbeddedPacketRaw, keyPair, relay.Peer, peer.PublicKey, nil)
-			}
-			if err == nil {
+
+			if err != nil {
+				text += fmt.Sprintf("  Embedded Packet                 (invalid: %s)\n", err.Error())
+			} else if relay.Lite {
+				if id, data, err := protocol.PacketLiteDecryptRelay(relay.EmbeddedPacketRaw, keyPair, relay.Peer, peer.PublicKey, nil); err == nil {
+					text += fmt.Sprintf("  Embedded Packet                 lite packet, Lite ID %s, %d bytes of data from the named peer (valid)\n", hex.EncodeToString(id[:]), len(data))
+				} else {
+					text += fmt.Sprintf("  Embedded Packet                 (invalid lite packet: %s)\n", err.Error())
+				}
+			} else if embedded, err := protocol.PacketDecryptRelay(relay.EmbeddedPacketRaw, keyPair, relay.Peer, peer.PublicKey, nil); err == nil {
 				text += fmt.Sprintf("  Embedded Packet                 command %d sequence %d from the named peer (valid)\n", embedded.Command, embedded.Sequence)
 			} else {
 				text += fmt.Sprintf("  Embedded Packet                 (invalid: %s)\n", err.Error())
