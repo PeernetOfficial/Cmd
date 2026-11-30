@@ -52,6 +52,53 @@ debug key create   Create Public-Private Key pair
 debug key self     List current Public-Private Key pair
 ```
 
+## Deployment
+
+This is a quick start for running the client on a Linux device. The binary is cross-compiled on the development machine and copied to the device. It is a single file without dependencies.
+
+The example below deploys to a NanoKVM Pro (ARM64, SSH login as `root`). `192.0.2.10` stands for the IP address of the device. For another device set `GOARCH` according to the output of `uname -m` on the device (`aarch64` = `arm64`, `x86_64` = `amd64`).
+
+### Build for the Device
+
+Linux and macOS:
+
+```
+GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "-s" -o peernet
+```
+
+Windows PowerShell (the variables stay set for the rest of the PowerShell session):
+
+```
+$env:GOOS="linux"; $env:GOARCH="arm64"; $env:CGO_ENABLED="0"; go build -trimpath -ldflags "-s" -o peernet
+```
+
+### Copy to the Device
+
+```
+ssh root@192.0.2.10 "mkdir -p /root/peernet"    # Create the folder. Config.yaml and data/ are created in it on the first run.
+scp peernet root@192.0.2.10:/root/peernet/      # Copy the binary.
+```
+
+### Run on the Device
+
+```
+ssh root@192.0.2.10                             # Log in. All commands below are run on the device.
+cd /root/peernet                                # The client uses the files in the current folder.
+chmod +x peernet                                # Make the binary executable. Needed once after each copy.
+./peernet                                       # Start in the foreground with the console. Ends with the command exit or when the SSH session closes.
+nohup ./peernet < /dev/null > output.txt 2>&1 & # Start in the background. Keeps running after the SSH session closes.
+pidof peernet                                   # Check if it is running. Prints the process ID.
+tail -f output.txt                              # Watch the output of the background process.
+tail -f data/log.txt                            # Watch the log file.
+pkill -x peernet                                # Terminate it.
+```
+
+A client started in the background has no console. It does not start again after a reboot of the device.
+
+### Update
+
+Terminate the client on the device, copy the new binary and start it again. The binary cannot be overwritten while it is running.
+
 ## Config
 
 The config filename is hard-coded to `Config.yaml` and is created on the first run. Please see the [core library](https://github.com/PeernetOfficial/core#configuration) for individual settings to change.
