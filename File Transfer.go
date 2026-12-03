@@ -1,6 +1,6 @@
 /*
 File Name:  File Transfer.go
-Copyright:  2021 Peernet Foundation s.r.o.
+Copyright:  2021 Kleissner Ventures Ltd
 Author:     Peter Kleissner
 */
 
@@ -14,8 +14,6 @@ import (
 	"time"
 
 	"github.com/PeernetOfficial/core"
-	"github.com/PeernetOfficial/core/protocol"
-	"github.com/PeernetOfficial/core/udt"
 	"github.com/PeernetOfficial/core/warehouse"
 )
 
@@ -33,21 +31,14 @@ func transferCompareFile(peer *core.PeerInfo, fileHash []byte, output io.Writer)
 	fmt.Fprintf(output, "1. Peer found: %s\n", hex.EncodeToString(peer.PublicKey))
 
 	// request file transfer
-	udtConn, virtualConn, err := peer.FileTransferRequestUDT(fileHash, 0, 0)
+	reader, fileSize, transferSize, virtualConn, err := peer.FileTransferRequest(fileHash, 0, fileSizeLocal)
 	if err != nil {
-		fmt.Fprintf(output, "Error opening UDT connection: %s\n", err)
+		fmt.Fprintf(output, "Error requesting file transfer: %s\n", err)
 		return
 	}
-	defer udtConn.Close()
+	defer reader.Close()
 
-	fmt.Fprintf(output, "2. Opened UDT connection for file: %s\n", hex.EncodeToString(fileHash))
-
-	fileSize, transferSize, err := protocol.FileTransferReadHeader(udtConn)
-	if err != nil {
-		fmt.Fprintf(output, "Error reading file transfer header: %s\n", err)
-		return
-	}
-	virtualConn.Stats.(*core.FileTransferStats).FileSize = fileSize
+	fmt.Fprintf(output, "2. Transfer started for file: %s\n", hex.EncodeToString(fileHash))
 
 	if fileSize != fileSizeLocal {
 		fmt.Fprintf(output, "Error expected local file size %d mismatch with remote file size %d\n", fileSizeLocal, fileSize)
@@ -75,7 +66,7 @@ func transferCompareFile(peer *core.PeerInfo, fileHash []byte, output io.Writer)
 		}
 
 		data := make([]byte, maxSize)
-		n, err := udtConn.Read(data)
+		n, err := reader.Read(data)
 
 		totalRead += n
 		dataRemaining -= uint64(n)
@@ -140,7 +131,9 @@ func transferCompareFile(peer *core.PeerInfo, fileHash []byte, output io.Writer)
 		fmt.Fprintf(output, "Finished reading total of %d bytes. Expected %d bytes.\n", totalRead, fileSize)
 	}
 
-	outputUDTMetrics(udtConn.Metrics, output)
+	if stats, ok := virtualConn.ReceiverStats(); ok {
+		fmt.Fprintf(output, "Data packets received: %d. Acknowledgment packets sent: %d.\n", stats.PacketsReceived, stats.AcksSent)
+	}
 }
 
 func translateTerminateReason(reason int) string {
@@ -154,74 +147,23 @@ func translateTerminateReason(reason int) string {
 	case 3:
 		return "Sequence invalidation or expiration (upstream)"
 
-	case udt.TerminateReasonListenerClosed:
-		return "Listener: The listener.Close function was called."
-	case udt.TerminateReasonLingerTimerExpired:
-		return "Socket: The linger timer expired."
-	case udt.TerminateReasonConnectTimeout:
-		return "Socket: The connection timed out when sending the initial handshake."
-	case udt.TerminateReasonRemoteSentShutdown:
-		return "Remote peer sent a shutdown message."
-	case udt.TerminateReasonSocketClosed:
-		return "Send: Socket closed. Called udtSocket.Close()."
-	case udt.TerminateReasonInvalidPacketIDAck:
-		return "Send: Invalid packet ID received in ACK message."
-	case udt.TerminateReasonInvalidPacketIDNak:
-		return "Send: Invalid packet ID received in NAK message."
-	case udt.TerminateReasonCorruptPacketNak:
-		return "Send: Invalid NAK packet received."
-	case udt.TerminateReasonSignal:
-		return "Send: Terminate signal. Called udtSocket.Terminate()."
+	case core.TransferEndComplete:
+		return "Data complete."
+	case core.TransferEndLocal:
+		return "Ended by this peer before the data was complete."
 	default:
 		return "Unknown."
 	}
 }
 
-func outputUDTMetrics(metrics *udt.Metrics, output io.Writer) {
-	fmt.Fprintf(output, "---- UDT Metrics ----\nPacket Type         Sent      Received\n")
-	fmt.Fprintf(output, "HandShake           %-8d  %-8d\n", metrics.PktSendHandShake, metrics.PktRecvHandShake)
-	fmt.Fprintf(output, "Shutdown            %-8d  %-8d\n", metrics.PktSentShutdown, metrics.PktRecvShutdown)
-	fmt.Fprintf(output, "ACK                 %-8d  %-8d\n", metrics.PktSentACK, metrics.PktRecvACK)
-	fmt.Fprintf(output, "NAK                 %-8d  %-8d\n", metrics.PktSentNAK, metrics.PktRecvNAK)
-	fmt.Fprintf(output, "ACK2                %-8d  %-8d\n", metrics.PktSentACK2, metrics.PktRecvACK2)
-	fmt.Fprintf(output, "Data                %-8d  %-8d\n", metrics.PktSentData, metrics.PktRecvData)
+// transferStatsText returns the statistics of a transfer as the columns of the transfer list.
+// The peer that serves the transfer has the statistics of the sender of the data, the peer that requested it those of the receiver.
+func transferStatsText(virtualConn *core.VirtualPacketConn) string {
+	if stats, ok := virtualConn.SenderStats(); ok {
+		return fmt.Sprintf("%-10d %-8d %-8s %-12d %-10s %-10d", stats.PacketsSent, stats.PacketsLost, "", stats.BytesAcknowledged, stats.SmoothedRTT.Round(time.Microsecond), stats.CongestionWindow)
+	}
 
-	// No need to output stats on packets that are not used in the current implementation.
-	//fmt.Fprintf(output, "keep-alive          %-8d  %-8d\n", metrics.PktSendKeepAlive, metrics.PktRecvKeepAlive)
-	//fmt.Fprintf(output, "Msg-drop            %-8d  %-8d\n", metrics.PktSendMessageDrop, metrics.PktRecvMessageDrop)
-	//fmt.Fprintf(output, "Congestion          %-8d  %-8d\n", metrics.PktSentCongestion, metrics.PktRecvCongestion)
-	//fmt.Fprintf(output, "Error               %-8d  %-8d\n", metrics.PktSendError, metrics.PktRecvError)
-	//fmt.Fprintf(output, "User-defined        %-8d  %-8d\n", metrics.PktSendUserDefined, metrics.PktRecvUserDefined)
-	//fmt.Fprintf(output, "Other               %-8d  %-8d\n", metrics.PktSentOther, metrics.PktRecvOther)
+	stats, _ := virtualConn.ReceiverStats()
+
+	return fmt.Sprintf("%-10d %-8s %-8d %-12s %-10s %-10s", stats.PacketsReceived, "", stats.AcksSent, "", "", "")
 }
-
-/*
-// downloadFile downloads the file from the target peer
-func downloadFile(output io.Writer, publicKey ed25519.PublicKey, hash []byte) (data []byte, err error) {
-	peer := core.PeerlistLookup(publicKey)
-	if peer == nil {
-		return nil, errors.New("peer not connected")
-	}
-
-	udtConn, _, err := peer.FileTransferRequestUDT(hash, 0, 0)
-	if err != nil {
-		return nil, err
-	}
-	defer udtConn.Close()
-
-	fileSize, transferSize, err := core.FileTransferReadHeaderUDT(udtConn)
-	if err != nil {
-		return nil, err
-	}
-
-	fmt.Fprintf(output, "* Indicated file size = %d. Target transfer size = %d\n", fileSize, transferSize)
-
-	// read all data
-	data = make([]byte, transferSize)
-	n, err := udtConn.Read(data)
-
-	fmt.Fprintf(output, "* Read %d bytes (target %d), error: %v\n", n, transferSize, err)
-
-	return data, err
-}
-*/

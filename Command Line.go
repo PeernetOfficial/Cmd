@@ -469,46 +469,16 @@ func userCommands(backend *core.Backend, input io.Reader, output io.Writer, term
 							direction = "Bi"
 						}
 
-						textF += fmt.Sprintf("%-12s  %-12s  %-12s  %-3s  %-10d %-10d %-8d",
+						textF += fmt.Sprintf("%-12s  %-12s  %-12s  %-3s  %-10d %-10d %-20d",
 							shortenText(session.ID.String(), 8), shortenText(hex.EncodeToString(virtualConn.Peer.PublicKey), 8), shortenText(hex.EncodeToString(fileStats.Hash), 8),
 							direction, fileStats.FileSize, fileStats.Offset, fileStats.Limit)
 
-						if fileStats.UDTConn != nil {
-							metrics := fileStats.UDTConn.Metrics
-
-							speed := "?"
-							percent := "?"
-							//eta := "?"
-
-							switch fileStats.Direction {
-							case core.DirectionIn:
-								speed = fmt.Sprintf("%.2f KB/s", metrics.SpeedReceive/1024)
-								if fileStats.FileSize > 0 && metrics.DataReceived >= 16 {
-									percent = fmt.Sprintf("%.2f%%", float64((metrics.DataReceived-16)*100)/float64(fileStats.FileSize))
-								}
-							case core.DirectionOut:
-								speed = fmt.Sprintf("%.2f KB/s", metrics.SpeedSend/1024)
-								if fileStats.FileSize > 0 && metrics.DataSent >= 16 {
-									percent = fmt.Sprintf("%.2f%%", float64((metrics.DataSent-16)*100)/float64(fileStats.FileSize))
-								}
-							case core.DirectionBi:
-								speed = fmt.Sprintf("%.2f KB/s - %.2f KB/s", metrics.SpeedSend/1024, metrics.SpeedReceive/1024)
-							}
-
-							status := "Active"
-							if reason := virtualConn.GetTerminateReason(); reason > 0 {
-								status = "Terminated. " + translateTerminateReason(reason)
-							}
-
-							started := metrics.Started.Format(dateFormat)
-
-							textF += fmt.Sprintf(" | %-12s  %-5s %-5s %-8s %-8s %-8s %-8s %-14s %-7s %s  %s\n",
-								formatTextNumbers2(metrics.DataSent, metrics.DataReceived), formatTextNumbers2(metrics.PktSendHandShake, metrics.PktRecvHandShake), formatTextNumbers2(metrics.PktSentShutdown, metrics.PktRecvShutdown),
-								formatTextNumbers2(metrics.PktSentACK, metrics.PktRecvACK), formatTextNumbers2(metrics.PktSentNAK, metrics.PktRecvNAK), formatTextNumbers2(metrics.PktSentACK2, metrics.PktRecvACK2), formatTextNumbers2(metrics.PktSentData, metrics.PktRecvData),
-								speed, percent, started, status)
-						} else {
-							textF += "  [UDT connection not established]\n"
+						status := "Active"
+						if reason := virtualConn.GetTerminateReason(); reason > 0 {
+							status = "Terminated. " + translateTerminateReason(reason)
 						}
+
+						textF += fmt.Sprintf(" | %s %s\n", transferStatsText(virtualConn), status)
 					} else if blockStats, ok := virtualConn.Stats.(*core.BlockTransferStats); ok {
 						var direction, targetBlocks string
 						switch blockStats.Direction {
@@ -531,46 +501,21 @@ func userCommands(backend *core.Backend, input io.Reader, output io.Writer, term
 							shortenText(session.ID.String(), 8), shortenText(hex.EncodeToString(virtualConn.Peer.PublicKey), 8), shortenText(hex.EncodeToString(blockStats.BlockchainPublicKey), 8),
 							targetBlocks, direction)
 
-						if blockStats.UDTConn != nil {
-							metrics := blockStats.UDTConn.Metrics
-
-							speed := "?"
-							percent := ""
-							//eta := "?"
-
-							switch blockStats.Direction {
-							case core.DirectionIn:
-								speed = fmt.Sprintf("%.2f KB/s", metrics.SpeedReceive/1024)
-							case core.DirectionOut:
-								speed = fmt.Sprintf("%.2f KB/s", metrics.SpeedSend/1024)
-							case core.DirectionBi:
-								speed = fmt.Sprintf("%.2f KB/s - %.2f KB/s", metrics.SpeedSend/1024, metrics.SpeedReceive/1024)
-							}
-
-							status := "Active"
-							if reason := virtualConn.GetTerminateReason(); reason > 0 {
-								status = "Terminated. " + translateTerminateReason(reason)
-							}
-
-							started := metrics.Started.Format(dateFormat)
-
-							textB += fmt.Sprintf(" | %-12s  %-5s %-5s %-8s %-8s %-8s %-8s %-14s %-7s %s  %s\n",
-								formatTextNumbers2(metrics.DataSent, metrics.DataReceived), formatTextNumbers2(metrics.PktSendHandShake, metrics.PktRecvHandShake), formatTextNumbers2(metrics.PktSentShutdown, metrics.PktRecvShutdown),
-								formatTextNumbers2(metrics.PktSentACK, metrics.PktRecvACK), formatTextNumbers2(metrics.PktSentNAK, metrics.PktRecvNAK), formatTextNumbers2(metrics.PktSentACK2, metrics.PktRecvACK2), formatTextNumbers2(metrics.PktSentData, metrics.PktRecvData),
-								speed, percent, started, status)
-						} else {
-							textB += "  [UDT connection not established]\n"
+						status := "Active"
+						if reason := virtualConn.GetTerminateReason(); reason > 0 {
+							status = "Terminated. " + translateTerminateReason(reason)
 						}
 
+						textB += fmt.Sprintf(" | %s %s\n", transferStatsText(virtualConn), status)
 					}
 				}
 			}
 
 			if textF != "" {
-				fmt.Fprintf(output, "Lite ID       Peer          Hash          Way  File Size  Offset     Limit    | Write-Read    HS    Shut  ACK      NAK      ACK2     Data     Speed          %%       Started              Status\n%s", textF)
+				fmt.Fprintf(output, "Lite ID       Peer          Hash          Way  File Size  Offset     Limit                | Data       Lost     ACK      Acknowledged RTT        Window     Status\n%s", textF)
 			}
 			if textB != "" {
-				fmt.Fprintf(output, "Lite ID       Peer          Blockchain    Target Blocks     Way  | Write-Read    HS    Shut  ACK      NAK      ACK2     Data     Speed          %%       Started              Status\n%s", textB)
+				fmt.Fprintf(output, "Lite ID       Peer          Blockchain    Target Blocks     Way  | Data       Lost     ACK      Acknowledged RTT        Window     Status\n%s", textB)
 			}
 
 			if textF == "" && textB == "" {
@@ -808,8 +753,4 @@ func shortenText(text string, maxLength uint64) string {
 	}
 
 	return text[:maxLength/2] + "..." + text[uint64(len(text))-maxLength/2:]
-}
-
-func formatTextNumbers2(number1, number2 uint64) string {
-	return strconv.FormatUint(number1, 10) + "-" + strconv.FormatUint(number2, 10)
 }
