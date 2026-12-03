@@ -512,10 +512,10 @@ func userCommands(backend *core.Backend, input io.Reader, output io.Writer, term
 			}
 
 			if textF != "" {
-				fmt.Fprintf(output, "Lite ID       Peer          Hash          Way  File Size  Offset     Limit                | Data       Lost     ACK      Acknowledged RTT        Window     Status\n%s", textF)
+				fmt.Fprintf(output, "Lite ID       Peer          Hash          Way  File Size  Offset     Limit                | Data       Lost     ACK      Acknowledged RTT        Window     Speed          %%       Started              Status\n%s", textF)
 			}
 			if textB != "" {
-				fmt.Fprintf(output, "Lite ID       Peer          Blockchain    Target Blocks     Way  | Data       Lost     ACK      Acknowledged RTT        Window     Status\n%s", textB)
+				fmt.Fprintf(output, "Lite ID       Peer          Blockchain    Target Blocks     Way  | Data       Lost     ACK      Acknowledged RTT        Window     Speed          %%       Started              Status\n%s", textB)
 			}
 
 			if textF == "" && textB == "" {

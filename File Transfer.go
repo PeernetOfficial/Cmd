@@ -158,12 +158,30 @@ func translateTerminateReason(reason int) string {
 
 // transferStatsText returns the statistics of a transfer as the columns of the transfer list.
 // The peer that serves the transfer has the statistics of the sender of the data, the peer that requested it those of the receiver.
+// The speed is the average from the start of the transfer to its end, or to now while it runs. The percent is printed if the size of the data of the transfer is known.
 func transferStatsText(virtualConn *core.VirtualPacketConn) string {
+	var counters, speed, percent string
+
 	if stats, ok := virtualConn.SenderStats(); ok {
-		return fmt.Sprintf("%-10d %-8d %-8s %-12d %-10s %-10d", stats.PacketsSent, stats.PacketsLost, "", stats.BytesAcknowledged, stats.SmoothedRTT.Round(time.Microsecond), stats.CongestionWindow)
+		counters = fmt.Sprintf("%-10d %-8d %-8s %-12d %-10s %-10d", stats.PacketsSent, stats.PacketsLost, "", stats.BytesAcknowledged, stats.SmoothedRTT.Round(time.Microsecond), stats.CongestionWindow)
+	} else {
+		stats, _ := virtualConn.ReceiverStats()
+		counters = fmt.Sprintf("%-10d %-8s %-8d %-12s %-10s %-10s", stats.PacketsReceived, "", stats.AcksSent, "", "", "")
 	}
 
-	stats, _ := virtualConn.ReceiverStats()
+	transferred := virtualConn.BytesTransferred()
 
-	return fmt.Sprintf("%-10d %-8s %-8d %-12s %-10s %-10s", stats.PacketsReceived, "", stats.AcksSent, "", "", "")
+	end := virtualConn.Ended()
+	if end.IsZero() {
+		end = time.Now()
+	}
+	if elapsed := end.Sub(virtualConn.Started).Seconds(); elapsed > 0 {
+		speed = fmt.Sprintf("%.2f KB/s", float64(transferred)/elapsed/1024)
+	}
+
+	if size, known := virtualConn.DataSize(); known && size > 0 {
+		percent = fmt.Sprintf("%.2f%%", float64(transferred)*100/float64(size))
+	}
+
+	return fmt.Sprintf("%s %-14s %-7s %-20s", counters, speed, percent, virtualConn.Started.Format(dateFormat))
 }
