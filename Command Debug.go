@@ -329,14 +329,14 @@ func filterMessageIn(peer *core.PeerInfo, raw *protocol.MessageRaw, message inte
 
 // outputRequests formats the request records of an announcement
 func outputRequests(requests *protocol.Requests) (text string) {
-	if requests.FindSelf {
-		text += "    - A_FIND_SELF\n"
+	if requests.FindSelf > 0 {
+		text += fmt.Sprintf("    - A_FIND_SELF, limit %d\n", requests.FindSelf)
 	}
-	for _, key := range requests.FindPeer {
-		text += fmt.Sprintf("    - A_FIND_PEER %s\n", hex.EncodeToString(key))
+	for _, find := range requests.FindPeer {
+		text += fmt.Sprintf("    - A_FIND_PEER %s, limit %d\n", hex.EncodeToString(find.Key), find.Limit)
 	}
-	for _, key := range requests.FindBlockchain {
-		text += fmt.Sprintf("    - B_FIND_BLOCKCHAIN %s\n", hex.EncodeToString(key))
+	for _, find := range requests.FindBlockchain {
+		text += fmt.Sprintf("    - B_FIND_BLOCKCHAIN %s, limit %d\n", hex.EncodeToString(find.Key), find.Limit)
 	}
 	for _, store := range requests.StoreBlockchain {
 		text += fmt.Sprintf("    - B_STORE_BLOCKCHAIN %s, version %d, height %d, time %s UTC\n", hex.EncodeToString(store.PublicKey), store.Version, store.Height, time.Unix(int64(store.Time), 0).UTC().Format(dateFormat))
