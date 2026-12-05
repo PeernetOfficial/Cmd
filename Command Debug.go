@@ -95,6 +95,48 @@ func debugCmdFindBlockchain(backend *core.Backend, publicKey ed25519.PublicKey, 
 	}
 }
 
+// debugFindKeywordLimit is the count of announcing peers that a lookup for a keyword requests from each peer.
+const debugFindKeywordLimit = 20
+
+// debugCmdFindKeyword looks up the peers that announced each keyword of the text and lists each one as a peer reports it
+func debugCmdFindKeyword(backend *core.Backend, text string, output io.Writer) {
+	for _, keyword := range protocol.Keywords(text) {
+		key := protocol.KeywordKey(keyword)
+
+		fmt.Fprintf(output, "---------------- Find keyword %s, key %s ----------------\n", keyword, hex.EncodeToString(key))
+
+		hashMonitorControl(key, 0, output)
+		timeStart := time.Now()
+
+		search, err := backend.FindKeyword(keyword, debugFindKeywordLimit)
+		if err != nil {
+			fmt.Fprintf(output, "* Error starting the lookup: %s\n", err.Error())
+			hashMonitorControl(key, 1, nil)
+			continue
+		}
+
+		count := 0
+
+	lookupLoop:
+		for {
+			select {
+			case result := <-search.Announcing:
+				announcing := result.AnnouncingNode.Info.(*core.KeywordAnnouncing)
+				count++
+
+				fmt.Fprintf(output, "* Peer %s announced the keyword: version %d, blocks %v, time %s UTC. Reported by %s.\n", hex.EncodeToString(announcing.Peer.PublicKey), announcing.Version, announcing.Blocks, announcing.Time.UTC().Format(dateFormat), hex.EncodeToString(result.SenderID))
+
+			case <-search.TerminateSignal:
+				fmt.Fprintf(output, "* Lookup ended after %s. Announcing peers reported: %d\n", time.Since(timeStart).Round(time.Millisecond).String(), count)
+				break lookupLoop
+			}
+		}
+
+		hashMonitorControl(key, 1, nil)
+		fmt.Fprintf(output, "---------------- done keyword %s ----------------\n", keyword)
+	}
+}
+
 // ---- filter for outgoing DHT searches ----
 
 // debug output of monitored keys searched in the DHT
@@ -175,6 +217,8 @@ var requestTypeNames = map[int]string{
 	protocol.RequestAFindPeer:        "A_FIND_PEER",
 	protocol.RequestBFindBlockchain:  "B_FIND_BLOCKCHAIN",
 	protocol.RequestBStoreBlockchain: "B_STORE_BLOCKCHAIN",
+	protocol.RequestCFindKeyword:     "C_FIND_KEYWORD",
+	protocol.RequestCStoreKeyword:    "C_STORE_KEYWORD",
 }
 
 // responseTypeNames are the response record types as named in the whitepaper.
@@ -182,6 +226,7 @@ var responseTypeNames = map[uint8]string{
 	protocol.ResponseASelf:       "A_RESPONSE_SELF",
 	protocol.ResponseAPeer:       "A_RESPONSE_PEER",
 	protocol.ResponseBBlockchain: "B_RESPONSE_BLOCKCHAIN",
+	protocol.ResponseCKeyword:    "C_RESPONSE_KEYWORD",
 }
 
 func filterIncomingRequest(peer *core.PeerInfo, RequestType int, Key []byte, Info interface{}) {
@@ -341,6 +386,13 @@ func outputRequests(requests *protocol.Requests) (text string) {
 	for _, store := range requests.StoreBlockchain {
 		text += fmt.Sprintf("    - B_STORE_BLOCKCHAIN %s, version %d, height %d, time %s UTC\n", hex.EncodeToString(store.PublicKey), store.Version, store.Height, time.Unix(int64(store.Time), 0).UTC().Format(dateFormat))
 	}
+	for _, find := range requests.FindKeyword {
+		text += fmt.Sprintf("    - C_FIND_KEYWORD %s, limit %d\n", hex.EncodeToString(find.Key), find.Limit)
+	}
+	for n := range requests.StoreKeyword {
+		store := &requests.StoreKeyword[n]
+		text += fmt.Sprintf("    - C_STORE_KEYWORD %s, version %d, time %s UTC, blocks %v\n", hex.EncodeToString(store.Key[:]), store.Version, time.Unix(int64(store.Time), 0).UTC().Format(dateFormat), store.BlockNumbers())
+	}
 	return text
 }
 
@@ -368,6 +420,11 @@ func outputResponseRecords(records []protocol.ResponseRecord) (text string) {
 			if record.Type == protocol.ResponseBBlockchain {
 				text += fmt.Sprintf("        Blockchain version %d, height %d, time %s UTC\n", record.Storing[n].BlockchainVersion, record.Storing[n].BlockchainHeight, time.Unix(int64(record.Storing[n].Time), 0).UTC().Format(dateFormat))
 			}
+		}
+		for n := range record.Announcing {
+			announcing := &record.Announcing[n]
+			text += fmt.Sprintf("      Peer announced:\n%s\n", outputPeerRecord(&announcing.PeerRecord))
+			text += fmt.Sprintf("        Blockchain version %d, time %s UTC, blocks %v\n", announcing.Version, time.Unix(int64(announcing.Time), 0).UTC().Format(dateFormat), announcing.BlockNumbers())
 		}
 		for n := range record.Closest {
 			text += fmt.Sprintf("      Close peer:\n%s\n", outputPeerRecord(&record.Closest[n]))

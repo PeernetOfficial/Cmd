@@ -35,6 +35,7 @@ func showHelp(output io.Writer) {
 		"debug key self                List current Public-Private Key pair\n"+
 		"debug connect                 Attempts to connect to the target peer\n"+
 		"debug find blockchain         Looks up the peers that store a blockchain\n"+
+		"debug find keyword            Looks up the peers that announced a keyword\n"+
 		"debug cache keep              Keeps a blockchain in the blockchain cache\n"+
 		"debug cache drop              Ends keeping a blockchain in the blockchain cache\n"+
 		"debug watch searches          Watch all outgoing DHT searches\n"+
@@ -255,6 +256,17 @@ func userCommands(backend *core.Backend, input io.Reader, output io.Writer, term
 			}
 
 			debugCmdFindBlockchain(backend, publicKey, output)
+
+		case "debug find keyword":
+			fmt.Fprintf(output, "Please specify the text to look up the peers that announced its keywords:\n")
+			text, valid, terminate := getUserOptionString(reader, terminateSignal)
+			if terminate {
+				return
+			} else if !valid {
+				break
+			}
+
+			debugCmdFindKeyword(backend, text, output)
 
 		case "debug cache keep", "debug cache drop":
 			fmt.Fprintf(output, "Please specify the peer ID of the blockchain:\n")
