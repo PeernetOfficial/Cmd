@@ -86,7 +86,7 @@ func debugCmdFindBlockchain(backend *core.Backend, publicKey ed25519.PublicKey, 
 			storing := result.StoringNode.Info.(*core.BlockchainStoring)
 			count++
 
-			fmt.Fprintf(output, "* Peer %s stores the blockchain: version %d, height %d, time %s UTC. Reported by %s.\n", hex.EncodeToString(storing.Peer.PublicKey), storing.Version, storing.Height, storing.Time.UTC().Format(dateFormat), hex.EncodeToString(result.SenderID))
+			fmt.Fprintf(output, "* Peer %s stores data of the blockchain: version %d, blocks %d, COMPLETE_BLOCKS %t, COMPLETE_FILES %t, time %s UTC. Reported by %s.\n", hex.EncodeToString(storing.Peer.PublicKey), storing.Version, storing.Count, storing.CompleteBlocks, storing.CompleteFiles, storing.Time.UTC().Format(dateFormat), hex.EncodeToString(result.SenderID))
 
 		case <-search.TerminateSignal:
 			fmt.Fprintf(output, "* Lookup ended after %s. Storing peers reported: %d\n", time.Since(timeStart).Round(time.Millisecond).String(), count)
@@ -213,12 +213,20 @@ const keyMonitorAllRequests = "all requests" // special key to monitor all info 
 
 // requestTypeNames are the request record types as named in the whitepaper.
 var requestTypeNames = map[int]string{
-	protocol.RequestAFindSelf:        "A_FIND_SELF",
-	protocol.RequestAFindPeer:        "A_FIND_PEER",
-	protocol.RequestBFindBlockchain:  "B_FIND_BLOCKCHAIN",
-	protocol.RequestBStoreBlockchain: "B_STORE_BLOCKCHAIN",
-	protocol.RequestCFindKeyword:     "C_FIND_KEYWORD",
-	protocol.RequestCStoreKeyword:    "C_STORE_KEYWORD",
+	protocol.RequestAFindSelf:       "A_FIND_SELF",
+	protocol.RequestAFindPeer:       "A_FIND_PEER",
+	protocol.RequestBFindBlockchain: "B_FIND_BLOCKCHAIN",
+	protocol.RequestCFindKeyword:    "C_FIND_KEYWORD",
+	protocol.RequestCStoreKeyword:   "C_STORE_KEYWORD",
+}
+
+// swarmControlNames are the controls of the Swarm message as named in the whitepaper.
+var swarmControlNames = map[uint8]string{
+	protocol.SwarmControlJoin:          "Join",
+	protocol.SwarmControlLeave:         "Leave",
+	protocol.SwarmControlRequestStored: "Request stored data",
+	protocol.SwarmControlStored:        "Stored data",
+	protocol.SwarmControlNotAvailable:  "Not available",
 }
 
 // responseTypeNames are the response record types as named in the whitepaper.
@@ -275,6 +283,8 @@ func filterMessageIn(peer *core.PeerInfo, raw *protocol.MessageRaw, message inte
 		commandA = "Relay"
 	case protocol.CommandChat:
 		commandA = "Chat"
+	case protocol.CommandSwarm:
+		commandA = "Swarm"
 	}
 
 	text := fmt.Sprintf("-------- Peer %s Incoming %s --------\n", hex.EncodeToString(peer.PublicKey), commandA)
@@ -365,6 +375,8 @@ func filterMessageIn(peer *core.PeerInfo, raw *protocol.MessageRaw, message inte
 		} else {
 			text += fmt.Sprintf("  Embedded Packet                 %d bytes for the named peer\n", len(relay.EmbeddedPacketRaw))
 		}
+	} else if swarm, ok := message.(*protocol.MessageSwarm); ok {
+		text += outputSwarm(swarm)
 	}
 
 	text += "--------\n"
@@ -383,9 +395,6 @@ func outputRequests(requests *protocol.Requests) (text string) {
 	for _, find := range requests.FindBlockchain {
 		text += fmt.Sprintf("    - B_FIND_BLOCKCHAIN %s, limit %d\n", hex.EncodeToString(find.Key), find.Limit)
 	}
-	for _, store := range requests.StoreBlockchain {
-		text += fmt.Sprintf("    - B_STORE_BLOCKCHAIN %s, version %d, height %d, time %s UTC\n", hex.EncodeToString(store.PublicKey), store.Version, store.Height, time.Unix(int64(store.Time), 0).UTC().Format(dateFormat))
-	}
 	for _, find := range requests.FindKeyword {
 		text += fmt.Sprintf("    - C_FIND_KEYWORD %s, limit %d\n", hex.EncodeToString(find.Key), find.Limit)
 	}
@@ -393,6 +402,53 @@ func outputRequests(requests *protocol.Requests) (text string) {
 		store := &requests.StoreKeyword[n]
 		text += fmt.Sprintf("    - C_STORE_KEYWORD %s, version %d, time %s UTC, blocks %v\n", hex.EncodeToString(store.Key[:]), store.Version, time.Unix(int64(store.Time), 0).UTC().Format(dateFormat), store.BlockNumbers())
 	}
+	return text
+}
+
+// outputBlockchainRecord formats the fields of a blockchain record after the Peer ID of the blockchain
+func outputBlockchainRecord(record *protocol.BlockchainRecord) (text string) {
+	return fmt.Sprintf("version %d, blocks %d, COMPLETE_BLOCKS %t, COMPLETE_FILES %t, time %s UTC", record.Version, record.Count, record.Flags&protocol.BlockchainFlagCompleteBlocks != 0, record.Flags&protocol.BlockchainFlagCompleteFiles != 0, time.Unix(int64(record.Time), 0).UTC().Format(dateFormat))
+}
+
+// outputSwarm formats the fields of a Swarm message
+func outputSwarm(swarm *protocol.MessageSwarm) (text string) {
+	name, ok := swarmControlNames[swarm.Control]
+	if !ok {
+		name = fmt.Sprintf("UNKNOWN (%d)", swarm.Control)
+	}
+
+	text += fmt.Sprintf("Fields:\n  Control               %s\n", name)
+	text += fmt.Sprintf("  Blockchain            %s\n", hex.EncodeToString(swarm.BlockchainPublicKey))
+
+	switch swarm.Control {
+	case protocol.SwarmControlJoin:
+		text += fmt.Sprintf("  Blockchain record     %s\n", outputBlockchainRecord(&swarm.Record))
+
+	case protocol.SwarmControlLeave:
+		text += fmt.Sprintf("  Time                  %s UTC\n", time.Unix(int64(swarm.LeaveTime), 0).UTC().Format(dateFormat))
+
+	case protocol.SwarmControlRequestStored:
+		for _, blocks := range swarm.RequestBlocks {
+			text += fmt.Sprintf("    - Blocks from %d, count %d\n", blocks.Offset, blocks.Limit)
+		}
+		for _, hash := range swarm.RequestFiles {
+			text += fmt.Sprintf("    - File %s\n", hex.EncodeToString(hash))
+		}
+
+	case protocol.SwarmControlStored:
+		text += fmt.Sprintf("  Version stored        %d\n", swarm.Stored.Version)
+		text += fmt.Sprintf("  MORE                  %t\n", swarm.Stored.More)
+		for _, blocks := range swarm.Stored.Blocks {
+			text += fmt.Sprintf("    - Blocks from %d, count %d\n", blocks.Offset, blocks.Limit)
+		}
+		for n, ranges := range swarm.Stored.Files {
+			text += fmt.Sprintf("    - File %d, byte ranges %d\n", n, len(ranges))
+			for _, part := range ranges {
+				text += fmt.Sprintf("        Offset %d, size %d\n", part.Offset, part.Size)
+			}
+		}
+	}
+
 	return text
 }
 
@@ -418,7 +474,7 @@ func outputResponseRecords(records []protocol.ResponseRecord) (text string) {
 		for n := range record.Storing {
 			text += fmt.Sprintf("      Peer stores:\n%s\n", outputPeerRecord(&record.Storing[n].PeerRecord))
 			if record.Type == protocol.ResponseBBlockchain {
-				text += fmt.Sprintf("        Blockchain version %d, height %d, time %s UTC\n", record.Storing[n].BlockchainVersion, record.Storing[n].BlockchainHeight, time.Unix(int64(record.Storing[n].Time), 0).UTC().Format(dateFormat))
+				text += fmt.Sprintf("        Blockchain %s\n", outputBlockchainRecord(&record.Storing[n].Record))
 			}
 		}
 		for n := range record.Announcing {
@@ -477,6 +533,8 @@ func outputOutgoingMessage(peer *core.PeerInfo, packet *protocol.PacketRaw) {
 		commandA = "Relay"
 	case protocol.CommandChat:
 		commandA = "Chat"
+	case protocol.CommandSwarm:
+		commandA = "Swarm"
 	}
 
 	text := fmt.Sprintf("-------- Peer %s Outgoing %s --------\n", hex.EncodeToString(peer.PublicKey), commandA)
@@ -510,5 +568,9 @@ func filterMessageOutPing(peer *core.PeerInfo, packet *protocol.PacketRaw, conne
 }
 
 func filterMessageOutPong(peer *core.PeerInfo, packet *protocol.PacketRaw) {
+	outputOutgoingMessage(peer, packet)
+}
+
+func filterMessageOutSwarm(peer *core.PeerInfo, packet *protocol.PacketRaw) {
 	outputOutgoingMessage(peer, packet)
 }

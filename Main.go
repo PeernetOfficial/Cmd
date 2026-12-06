@@ -49,6 +49,7 @@ func main() {
 		MessageOutTraverse:     filterMessageOutTraverse,
 		MessageOutPing:         filterMessageOutPing,
 		MessageOutPong:         filterMessageOutPong,
+		MessageOutSwarm:        filterMessageOutSwarm,
 		BlockchainReported:     filterBlockchainReported,
 	}
 

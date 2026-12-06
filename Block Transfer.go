@@ -17,8 +17,8 @@ import (
 	"github.com/PeernetOfficial/core/protocol"
 )
 
-// blockTransferStored requests a block of the blockchain from the peer and prints it. The blockchain is one that the peer stores a copy of.
-// The version and the height that the peer stores are read from its blockchain record, which a lookup in DHT B for the blockchain returns.
+// blockTransferStored requests a block of the blockchain from the peer and prints it. The blockchain is one that the peer stores data of.
+// The version and the count of blocks that the peer stores are read from its blockchain record, which a lookup in DHT B for the blockchain returns.
 func blockTransferStored(backend *core.Backend, peer *core.PeerInfo, blockchainPublicKey ed25519.PublicKey, blockNumber uint64, output io.Writer) {
 	search, err := backend.FindBlockchain(blockchainPublicKey)
 	if err != nil {
@@ -35,10 +35,11 @@ func blockTransferStored(backend *core.Backend, peer *core.PeerInfo, blockchainP
 			}
 			search.Terminate()
 
-			fmt.Fprintf(output, "Peer %s stores blockchain %s: version %d, height %d\n", hex.EncodeToString(peer.PublicKey), hex.EncodeToString(blockchainPublicKey), storing.Version, storing.Height)
+			fmt.Fprintf(output, "Peer %s stores data of blockchain %s: version %d, blocks %d, COMPLETE_BLOCKS %t\n", hex.EncodeToString(peer.PublicKey), hex.EncodeToString(blockchainPublicKey), storing.Version, storing.Count, storing.CompleteBlocks)
 
-			if blockNumber >= storing.Height {
-				fmt.Fprintf(output, "Error requested block %d is above the height that the peer stores\n", blockNumber)
+			// With COMPLETE_BLOCKS the peer stores the blocks 0 to count - 1. Without it, it may store any blocks.
+			if storing.CompleteBlocks && blockNumber >= storing.Count {
+				fmt.Fprintf(output, "Error requested block %d is above the blocks that the peer stores\n", blockNumber)
 				return
 			}
 
@@ -56,7 +57,7 @@ func blockTransferStored(backend *core.Backend, peer *core.PeerInfo, blockchainP
 func blockTransfer(peer *core.PeerInfo, blockchainPublicKey ed25519.PublicKey, blockchainVersion, blockNumber uint64, output io.Writer) {
 	var data []byte
 
-	height, err := peer.BlockDownload(blockchainPublicKey, blockchainVersion, []protocol.BlockRange{{Offset: blockNumber, Limit: 1}}, func(block []byte, number uint64) (err error) {
+	err := peer.BlockDownload(blockchainPublicKey, blockchainVersion, []protocol.BlockRange{{Offset: blockNumber, Limit: 1}}, func(block []byte, number uint64) (err error) {
 		data = block
 		return nil
 	})
@@ -65,7 +66,7 @@ func blockTransfer(peer *core.PeerInfo, blockchainPublicKey ed25519.PublicKey, b
 		fmt.Fprintf(output, "Error block transfer: %s\n", err.Error())
 		return
 	} else if data == nil {
-		fmt.Fprintf(output, "Error requested block %d is above the height %d that the peer stores\n", blockNumber, height)
+		fmt.Fprintf(output, "Error the peer did not send block %d\n", blockNumber)
 		return
 	}
 
