@@ -101,8 +101,6 @@ func blockPrintFile(file blockchain.BlockRecordFile, output io.Writer) {
 	fmt.Fprintf(output, "  Type                %d\n", file.Type)
 	fmt.Fprintf(output, "  Format              %d\n", file.Format)
 	fmt.Fprintf(output, "  Hash                %s\n", hex.EncodeToString(file.Hash))
-	fmt.Fprintf(output, "  Merkle Root Hash    %s\n", hex.EncodeToString(file.MerkleRootHash))
-	fmt.Fprintf(output, "  Fragment Size       %d\n", file.FragmentSize)
 
 	for _, tag := range file.Tags {
 		switch tag.Type {

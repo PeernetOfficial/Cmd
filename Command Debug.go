@@ -431,8 +431,8 @@ func outputSwarm(swarm *protocol.MessageSwarm) (text string) {
 		for _, blocks := range swarm.RequestBlocks {
 			text += fmt.Sprintf("    - Blocks from %d, count %d\n", blocks.Offset, blocks.Limit)
 		}
-		for _, hash := range swarm.RequestFiles {
-			text += fmt.Sprintf("    - File %s\n", hex.EncodeToString(hash))
+		for _, file := range swarm.RequestFiles {
+			text += fmt.Sprintf("    - File %s, offset %d, size %d\n", hex.EncodeToString(file.Hash), file.Offset, file.Size)
 		}
 
 	case protocol.SwarmControlStored:
