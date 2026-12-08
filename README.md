@@ -114,12 +114,17 @@ WarehouseMain:    "data/warehouse main/"        # Warehouse main stores the actu
 
 ### Blockchain cache
 
-The blockchain cache holds copies of the blockchains of other peers. A blockchain is kept for one or more of the reasons below. Each reason is switched on or off in the `Config.yaml`. A copy is deleted when its last reason has ended.
+The blockchain cache holds blocks of the blockchains of other peers. A blockchain is kept for one or more of the reasons below. Each reason is switched on or off in the `Config.yaml`, with the time in hours for which it keeps a blockchain. A time of 0 keeps it without an end. The blocks of a blockchain are deleted when its last reason has ended.
 
 ```yaml
-CacheRequested: true    # Keeps a blockchain that the user requested, for 30 days.
-CacheNeighbour: true    # Keeps the blockchains of the peers that this peer is among the 20 closest peers to, for 1 to 7 days after the peer was last seen.
-CacheMet:       false   # Keeps the blockchain of every peer met, for 24 hours after the peer was last seen.
+CacheRequested:         true          # Keeps a blockchain that the user asked for.
+CacheRequestedHours:    720           # Time after the user asked for the blockchain.
+CacheNeighbour:         true          # Keeps the blockchains of the peers that this peer is among the 20 closest peers to.
+CacheNeighbourHours:    168           # Max time after the peer last reported its blockchain: 24 hours, and 24 hours more for each 24 hours that the blockchain has been kept for the reason.
+CacheMet:               false         # Keeps the blockchain of each peer that reports it in a message.
+CacheMetHours:          24            # Time after the peer last reported its blockchain.
+CacheURI:               true          # Keeps the blocks that are requested to find the file record that a URI names.
+CacheURIHours:          168           # Time after a block was last requested for a URI.
 ```
 
 ## Web API

@@ -3,7 +3,7 @@ module github.com/PeernetOfficial/Cmd
 go 1.27.0
 
 require (
-	github.com/PeernetOfficial/core v0.0.0-20261208140909-9613cea469eb
+	github.com/PeernetOfficial/core v0.0.0-20261208204729-23ace96d5012
 	github.com/gorilla/websocket v1.5.3
 )
 
