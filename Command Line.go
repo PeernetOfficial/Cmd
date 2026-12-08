@@ -682,8 +682,6 @@ func connectionStatusToA(status int) (result string) {
 		return "inactive"
 	case core.ConnectionRemoved:
 		return "removed"
-	case core.ConnectionRedundant:
-		return "redundant"
 	default:
 		return "unknown"
 	}
