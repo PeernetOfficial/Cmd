@@ -26,6 +26,7 @@ Rules for AI agents working in this repository.
 | `Command Debug.go` | Debug console commands (connect, watch, bucket refresh, probe transfer). |
 | `API.go` | Local web API on top of core's `webapi`: `/console` websocket and `/shutdown`. |
 | `File Transfer.go`, `Block Transfer.go` | Console-side file and block transfer with progress output. |
+| `File Upload.go` | The console command `upload <path>`: stores the file in the warehouse, prints the progress, adds the file record to the blockchain and prints the `peer://` URI of it. |
 | `File Download.go` | The console command `download <URI>`: finds the file record, downloads the file, prints the progress and writes the file to the download folder. |
 | `Debug.go`, `Debug empty.go` | `/debug` pprof endpoints, compiled only with `-tags debug`. |
 | `README.md` | Public documentation: build, use, config, web API, exit codes, firewall notes. |

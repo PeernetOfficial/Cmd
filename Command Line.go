@@ -45,6 +45,7 @@ func showHelp(output io.Writer) {
 		"log error                     Set error log output\n"+
 		"exit                          Exit\n"+
 		"search file                   Search globally for files using the local search index\n"+
+		"upload <path>                 Publish the file at the path on the blockchain of the user\n"+
 		"download <URI>                Download the file that a peer:// URI names\n"+
 		"transfer list                 List of transfers\n"+
 		"\n")
@@ -454,6 +455,14 @@ func userCommands(backend *core.Backend, input io.Reader, output io.Writer, term
 
 			go downloadFile(backend, uri, config.DownloadFolder, output)
 
+		case "upload":
+			if argument == "" {
+				fmt.Fprintf(output, "Usage: upload <path>\n")
+				break
+			}
+
+			go uploadFile(backend, argument, output)
+
 		case "transfer list":
 			var textF, textB string
 
@@ -692,11 +701,15 @@ func GetPeerlistSorted(backend *core.Backend) (peers []*core.PeerInfo) {
 
 // ---- command-line helper functions ----
 
-// commandArgument returns the command of a line of input, in lower case, and its argument. The command download is followed by a space and its argument, which is returned as it was entered.
+// commandArgument returns the command of a line of input, in lower case, and its argument. The commands download and upload are followed by a space and their argument, which is returned as it was entered.
 // The other commands take no argument: the line is the command.
 func commandArgument(line string) (command, argument string) {
-	if word, text, found := strings.Cut(line, " "); found && strings.EqualFold(word, "download") {
-		return "download", strings.TrimSpace(text)
+	if word, text, found := strings.Cut(line, " "); found {
+		for _, command := range []string{"download", "upload"} {
+			if strings.EqualFold(word, command) {
+				return command, strings.TrimSpace(text)
+			}
+		}
 	}
 
 	return strings.ToLower(line), ""
