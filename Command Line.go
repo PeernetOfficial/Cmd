@@ -45,6 +45,7 @@ func showHelp(output io.Writer) {
 		"log error                     Set error log output\n"+
 		"exit                          Exit\n"+
 		"search file                   Search globally for files using the local search index\n"+
+		"download <URI>                Download the file that a peer:// URI names\n"+
 		"transfer list                 List of transfers\n"+
 		"\n")
 }
@@ -68,7 +69,7 @@ func userCommands(backend *core.Backend, input io.Reader, output io.Writer, term
 			return
 		}
 
-		command = strings.ToLower(command)
+		command, argument := commandArgument(command)
 
 		switch command {
 		case "help", "?":
@@ -439,6 +440,20 @@ func userCommands(backend *core.Backend, input io.Reader, output io.Writer, term
 				fmt.Fprintf(output, "  Found via keywords    %s\n", keywords)
 			}
 
+		case "download":
+			if argument == "" {
+				fmt.Fprintf(output, "Usage: download <URI>\n")
+				break
+			}
+
+			uri, err := core.ParseURI(argument)
+			if err != nil {
+				fmt.Fprintf(output, "Invalid URI: %s\n", err.Error())
+				break
+			}
+
+			go downloadFile(backend, uri, config.DownloadFolder, output)
+
 		case "transfer list":
 			var textF, textB string
 
@@ -676,6 +691,16 @@ func GetPeerlistSorted(backend *core.Backend) (peers []*core.PeerInfo) {
 }
 
 // ---- command-line helper functions ----
+
+// commandArgument returns the command of a line of input, in lower case, and its argument. The command download is followed by a space and its argument, which is returned as it was entered.
+// The other commands take no argument: the line is the command.
+func commandArgument(line string) (command, argument string) {
+	if word, text, found := strings.Cut(line, " "); found && strings.EqualFold(word, "download") {
+		return "download", strings.TrimSpace(text)
+	}
+
+	return strings.ToLower(line), ""
+}
 
 // timeRetryUserInput defines how long the code waits for user input from reader before trying again
 // The termination signal takes effect once the reader is drained and returns io.EOF.
