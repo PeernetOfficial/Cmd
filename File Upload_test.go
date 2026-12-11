@@ -251,6 +251,8 @@ func TestUploadFileType(t *testing.T) {
 		{"document", append([]byte("%PDF-1.7\n"), testRandom(t, 5000)...), core.TypeDocument, core.FormatPDF},
 		{"random.unknown", testRandom(t, 5000), core.TypeBinary, core.FormatBinary},
 		{"empty.txt", nil, core.TypeText, core.FormatText},
+		{"notes", []byte("a short text\n"), core.TypeText, core.FormatText},
+		{"empty", nil, core.TypeText, core.FormatText},
 	}
 
 	for n, test := range tests {
