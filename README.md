@@ -52,6 +52,21 @@ debug key create   Create Public-Private Key pair
 debug key self     List current Public-Private Key pair
 ```
 
+### Download
+
+The command `download` downloads the file that a `peer://` URI names. The URI names the file by its File ID, or by its folder and file name:
+
+```
+download peer://[PEER ID]/0/[FILE ID]
+download peer://[PEER ID]/1/folder/filename
+```
+
+The client finds the file record in the blockchain of the publisher and downloads the file from the peers that store it, with up to 5 transfers at the same time. The progress is printed every 5 seconds. The file is stored in the warehouse, and is shared with other peers from its first fragment on.
+
+Once the file is whole, it is written to the download folder under the name of its file record. Characters of the name that are not valid in a file name on Windows, Linux or macOS are replaced by `_`. If a file exists in the download folder under that name, the command reports it and ends: the file that exists is kept.
+
+A download that ended before the file was whole continues with the fragments that are stored when the command is entered again.
+
 ## Deployment
 
 This is a quick start for running the client on a Linux device. The binary is cross-compiled on the development machine and copied to the device. It is a single file without dependencies.
@@ -110,6 +125,7 @@ LogFile:          "data/log.txt"                # Log file. It contains informat
 BlockchainMain:   "data/blockchain main/"       # Blockchain main stores the end-users blockchain data. It contains meta data of shared files, profile data, and social interactions.
 BlockchainGlobal: "data/blockchain global/"     # Blockchain global stores blockchain data from global users.
 WarehouseMain:    "data/warehouse main/"        # Warehouse main stores the actual data of files shared by the end-user.
+DownloadFolder:   "Downloads"                   # Download folder. The command download writes the files to it.
 ```
 
 ### Blockchain cache
