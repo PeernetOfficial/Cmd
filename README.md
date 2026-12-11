@@ -54,10 +54,11 @@ debug key self     List current Public-Private Key pair
 
 ### Upload
 
-The command `upload` publishes a file on the blockchain of the user. It takes the path of the file, which is the text after the command as it is entered. A path with spaces is entered without quotes:
+The command `upload` publishes a file on the blockchain of the user. It takes the path of the file, which is the text after the command as it is entered. The path may stand in double quotes:
 
 ```
 upload C:\Files\My Report.pdf
+upload "C:\Files\My Report.pdf"
 ```
 
 The client stores a copy of the file in the warehouse and adds a file record for it to the blockchain, with the name of the file and the time the file was last modified. The file at the path stays as it is. The progress is printed every 5 seconds while the file is stored.

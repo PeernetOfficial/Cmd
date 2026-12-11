@@ -456,12 +456,13 @@ func userCommands(backend *core.Backend, input io.Reader, output io.Writer, term
 			go downloadFile(backend, uri, config.DownloadFolder, output)
 
 		case "upload":
-			if argument == "" {
+			path := uploadPath(argument)
+			if path == "" {
 				fmt.Fprintf(output, "Usage: upload <path>\n")
 				break
 			}
 
-			go uploadFile(backend, argument, output)
+			go uploadFile(backend, path, output)
 
 		case "transfer list":
 			var textF, textB string

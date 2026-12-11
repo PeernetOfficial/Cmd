@@ -30,6 +30,15 @@ const uploadProgress = 5 * time.Second
 // uploadAdd synchronizes the step that adds the file record of an upload to the blockchain, see uploadRecord.
 var uploadAdd sync.Mutex
 
+// uploadPath returns the path of the argument of the command upload: a path that is entered in double quotes is the text between them.
+func uploadPath(argument string) (path string) {
+	if len(argument) >= 2 && strings.HasPrefix(argument, `"`) && strings.HasSuffix(argument, `"`) {
+		return argument[1 : len(argument)-1]
+	}
+
+	return argument
+}
+
 // uploadFile publishes the file at the path on the blockchain of the user: it stores a copy of the file in the warehouse and adds a file record of it to the blockchain.
 // The file record gets the tags Name and Date created: the name of the file at the path, and the time the file was last modified. The file at the path stays as it is.
 // The progress is printed while the file is stored. At the end the peer:// URI with the File ID of the file record is printed, which the command download takes.

@@ -97,6 +97,31 @@ func testUploadURI(t *testing.T, line string) (uri *core.URI) {
 	return uri
 }
 
+// TestUploadPath tests the path of the argument of the command upload: one pair of double quotes around it is taken off, the text between them stays as it was entered.
+func TestUploadPath(t *testing.T) {
+	tests := []struct {
+		argument, path string
+	}{
+		{`C:\My Files\Report 2026.pdf`, `C:\My Files\Report 2026.pdf`},
+		{`"C:\My Files\Report 2026.pdf"`, `C:\My Files\Report 2026.pdf`},
+		{`"/home/user/a file"`, `/home/user/a file`},
+		{`" a file "`, ` a file `},
+		{`""a file""`, `"a file"`},
+		{`"a file`, `"a file`},
+		{`a file"`, `a file"`},
+		{`a "file" b`, `a "file" b`},
+		{`""`, ``},
+		{`"`, `"`},
+		{``, ``},
+	}
+
+	for _, test := range tests {
+		if path := uploadPath(test.argument); path != test.path {
+			t.Errorf("argument %q: path %q, expected %q", test.argument, path, test.path)
+		}
+	}
+}
+
 // TestUploadFile tests the upload of a file: the warehouse stores a copy, the blockchain has the file record with the hash, the size, File Type and File Format and the tags Name and Date created,
 // and the URI that is printed names the file record. A file that the blockchain has a file record of under the same name is not added again; the same file under another name and another file under the same name are.
 func TestUploadFile(t *testing.T) {
