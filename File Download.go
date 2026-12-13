@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/PeernetOfficial/core"
 	"github.com/PeernetOfficial/core/blockchain"
@@ -133,7 +134,7 @@ func textSpeed(stored uint64, elapsed time.Duration) string {
 }
 
 // fileNameLocal returns the name under which the file of a file record is written to the download folder: the name of the file record as the name of a file in the file systems of Windows, Linux and macOS.
-// Each of the characters < > : " / \ | ? * and each control character is replaced by "_", and the spaces and dots at the end of the name are removed: the name is one element of a path on each of them.
+// Each of the characters < > : " / \ | ? * and each control character, see unicode.IsControl, is replaced by "_", and the spaces and dots at the end of the name are removed: the name is one element of a path on each of them.
 // A name that the operating system reserves, like NUL on Windows, gets "_" in front, see filepath.IsLocal. If no name is left, the file is written under its File ID.
 func fileNameLocal(file *blockchain.BlockRecordFile) (name string) {
 	if tag := file.GetTag(blockchain.TagName); tag != nil {
@@ -141,7 +142,7 @@ func fileNameLocal(file *blockchain.BlockRecordFile) (name string) {
 	}
 
 	name = strings.Map(func(char rune) rune {
-		if char < 0x20 || char == 0x7F || strings.ContainsRune(`<>:"/\|?*`, char) {
+		if unicode.IsControl(char) || strings.ContainsRune(`<>:"/\|?*`, char) {
 			return '_'
 		}
 		return char

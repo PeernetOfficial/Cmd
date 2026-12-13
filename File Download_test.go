@@ -66,6 +66,8 @@ func TestFileNameLocal(t *testing.T) {
 		{"stream.txt:hidden", "stream.txt_hidden"},
 		{`a<b>c"d|e?f*g`, "a_b_c_d_e_f_g"},
 		{"line\nbreak\ttab\x00zero\x7Fdelete", "line_break_tab_zero_delete"},
+		{"next\u0080line\u0085sequence\u009Bend\u009F", "next_line_sequence_end_"},
+		{"no\u00A0break", "no\u00A0break"},
 		{"invalid \xff\xfe encoding", "invalid _ encoding"},
 		{"name. . ", "name"},
 		{"", id.String()},

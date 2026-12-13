@@ -82,7 +82,7 @@ download peer://[PEER ID]/1/folder/filename
 
 The client finds the file record in the blockchain of the publisher and downloads the file from the peers that store it, with up to 5 transfers at the same time. The progress is printed every 5 seconds. The file is stored in the warehouse, and is shared with other peers from its first fragment on.
 
-Once the file is whole, it is written to the download folder under the name of its file record. Characters of the name that are not valid in a file name on Windows, Linux or macOS are replaced by `_`. If a file exists in the download folder under that name, the command reports it and ends: the file that exists is kept.
+Once the file is whole, it is written to the download folder under the name of its file record. Characters of the name that are not valid in a file name on Windows, Linux or macOS, and control characters, are replaced by `_`. If a file exists in the download folder under that name, the command reports it and ends: the file that exists is kept.
 
 A download that ended before the file was whole continues with the fragments that are stored when the command is entered again.
 
