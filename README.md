@@ -71,6 +71,25 @@ peer://[PEER ID]/0/[FILE ID]
 
 If the blockchain has a file record of the same file under the same name, the command adds none and prints the URI of that file record. The case of the name is not regarded.
 
+### Search
+
+The command `search` finds files by the keywords of their names. It takes a text, which is the text after the command as it is entered:
+
+```
+search zebrafish handbook
+```
+
+The keywords of the text are looked up in the network, and the files whose names have every keyword of the text are found. The case of the text is not regarded. Each file is printed when it is found, with its name, its size and the `peer://` URI of its file record, which the command `download` takes. A line at the end states the count of files found:
+
+```
+Search 'zebrafish handbook': 'Zebrafish handbook 2026.pdf', 300000 bytes, peer://[PEER ID]/0/[FILE ID]
+Search 'zebrafish handbook': ended after 9ms, 1 file found.
+```
+
+The name of a file is printed as the command `download` writes it. A search prints at most 100 files: it is stopped once they are printed. Several searches may run at the same time; each line starts with the text of its search.
+
+A peer announces a file under the 5 longest keywords of its name: the text needs at least one of them. A file that was just uploaded is found by other peers once the peer has announced its keywords: after about a minute, and after up to 10 minutes under a keyword that the peer announced before. The blocks that a search requests from other peers are kept in the blockchain cache, see the settings `CacheKeyword` and `CacheKeywordHours`.
+
 ### Download
 
 The command `download` downloads the file that a `peer://` URI names. The URI names the file by its File ID, or by its folder and file name:

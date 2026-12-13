@@ -22,7 +22,7 @@ import (
 	"github.com/PeernetOfficial/core/warehouse"
 )
 
-// TestCommandArgument tests the command and the argument of a line of input: the commands download and upload take the text after them as it was entered, the other commands are the line in lower case.
+// TestCommandArgument tests the command and the argument of a line of input: the commands download, upload and search take the text after them as it was entered, the other commands are the line in lower case.
 func TestCommandArgument(t *testing.T) {
 	tests := []struct {
 		line, command, argument string
@@ -37,6 +37,12 @@ func TestCommandArgument(t *testing.T) {
 		{"Upload   /home/user/a file  ", "upload", "/home/user/a file"},
 		{"upload", "upload", ""},
 		{"uploads X", "uploads x", ""},
+		{"search Zebrafish Handbook 2026", "search", "Zebrafish Handbook 2026"},
+		{"SEARCH   Straße  ", "search", "Straße"},
+		{"search file", "search", "file"},
+		{"search", "search", ""},
+		{"searches X", "searches x", ""},
+		{"Debug Search Index", "debug search index", ""},
 		{"debug Watch", "debug watch", ""},
 		{"", "", ""},
 	}

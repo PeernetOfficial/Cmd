@@ -36,6 +36,7 @@ func showHelp(output io.Writer) {
 		"debug connect                 Attempts to connect to the target peer\n"+
 		"debug find blockchain         Looks up the peers that store a blockchain\n"+
 		"debug find keyword            Looks up the peers that announced a keyword\n"+
+		"debug search index            Search the local search index for files\n"+
 		"debug watch searches          Watch all outgoing DHT searches\n"+
 		"debug watch incoming          Watch all incoming information requests\n"+
 		"debug watch                   Watch packets and info requests for hash\n"+
@@ -44,8 +45,8 @@ func showHelp(output io.Writer) {
 		"get block                     Get block from remote peer\n"+
 		"log error                     Set error log output\n"+
 		"exit                          Exit\n"+
-		"search file                   Search globally for files using the local search index\n"+
 		"upload <path>                 Publish the file at the path on the blockchain of the user\n"+
+		"search <text>                 Find the files whose names have the keywords of the text\n"+
 		"download <URI>                Download the file that a peer:// URI names\n"+
 		"transfer list                 List of transfers\n"+
 		"\n")
@@ -415,7 +416,7 @@ func userCommands(backend *core.Backend, input io.Reader, output io.Writer, term
 			backend.LogError("userCommands", "graceful exit via user terminal command\n")
 			os.Exit(core.ExitGraceful)
 
-		case "search file":
+		case "debug search index":
 			text, _, terminate := getUserOptionString(reader, terminateSignal)
 			if terminate {
 				return
@@ -463,6 +464,14 @@ func userCommands(backend *core.Backend, input io.Reader, output io.Writer, term
 			}
 
 			go uploadFile(backend, path, output)
+
+		case "search":
+			if argument == "" {
+				fmt.Fprintf(output, "Usage: search <text>\n")
+				break
+			}
+
+			go searchFiles(backend.FindFiles, argument, output)
 
 		case "transfer list":
 			var textF, textB string
@@ -702,11 +711,11 @@ func GetPeerlistSorted(backend *core.Backend) (peers []*core.PeerInfo) {
 
 // ---- command-line helper functions ----
 
-// commandArgument returns the command of a line of input, in lower case, and its argument. The commands download and upload are followed by a space and their argument, which is returned as it was entered.
+// commandArgument returns the command of a line of input, in lower case, and its argument. The commands download, upload and search are followed by a space and their argument, which is returned as it was entered.
 // The other commands take no argument: the line is the command.
 func commandArgument(line string) (command, argument string) {
 	if word, text, found := strings.Cut(line, " "); found {
-		for _, command := range []string{"download", "upload"} {
+		for _, command := range []string{"download", "upload", "search"} {
 			if strings.EqualFold(word, command) {
 				return command, strings.TrimSpace(text)
 			}
