@@ -15,7 +15,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -141,12 +140,24 @@ func TestUploadFile(t *testing.T) {
 		t.Fatalf("output of the upload: %q", lines)
 	}
 
-	finished := regexp.MustCompile(`^Upload 'Report 2026\.TXT': finished in [0-9.]+(µs|ms|s), [0-9]+\.[0-9]{2} KB/s, hash ` + fmt.Sprintf("%x", hash) + `\. URI: peer://[0-9a-f]{64}/0/[0-9a-f-]{36}$`)
-	if !finished.MatchString(lines[1]) {
+	// The time and the speed in the last line are those of this run: their form is checked. The rest of the line is compared.
+	line, found := strings.CutPrefix(lines[1], "Upload 'Report 2026.TXT': finished in ")
+	elapsed, line, foundElapsed := strings.Cut(line, ", ")
+	speed, line, foundSpeed := strings.Cut(line, " KB/s, hash ")
+	if !found || !foundElapsed || !foundSpeed {
 		t.Fatalf("last line of the upload: %q", lines[1])
+	}
+	if duration, err := time.ParseDuration(elapsed); err != nil || duration < 0 || duration.Round(time.Millisecond).String() != elapsed {
+		t.Fatalf("last line of the upload: the time %q is not a time rounded to the millisecond", elapsed)
+	}
+	if whole, fraction, found := strings.Cut(speed, "."); !found || whole == "" || len(fraction) != 2 || strings.Trim(whole+fraction, "0123456789") != "" {
+		t.Fatalf("last line of the upload: the speed %q is not a number with 2 decimal places", speed)
 	}
 
 	uri := testUploadURI(t, lines[1])
+	if line != fmt.Sprintf("%x. URI: %s", hash, uri.String()) {
+		t.Fatalf("last line of the upload: %q", lines[1])
+	}
 	if !uri.PeerID.Equal(publicKey) || uri.Type != core.URIFileID {
 		t.Fatalf("the URI %s does not name a file record of the blockchain %x", uri.String(), publicKey)
 	}
