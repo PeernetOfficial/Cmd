@@ -71,6 +71,25 @@ peer://[PEER ID]/0/[FILE ID]
 
 If the blockchain has a file record of the same file under the same name, the command adds none and prints the URI of that file record. The case of the name is not regarded.
 
+### Search
+
+The command `search` finds files by the keywords of their names. It takes a text, which is the text after the command as it is entered:
+
+```
+search zebrafish handbook
+```
+
+The keywords of the text are looked up in the network, and the files whose names have every keyword of the text are found. The case of the text is not regarded. Each file is printed when it is found, with its name, its size and the `peer://` URI of its file record, which the command `download` takes. A line at the end states the count of files found:
+
+```
+Search 'zebrafish handbook': 'Zebrafish handbook 2026.pdf', 300000 bytes, peer://[PEER ID]/0/[FILE ID]
+Search 'zebrafish handbook': ended after 9ms, 1 file found.
+```
+
+The name of a file is printed as the command `download` writes it. A search prints at most 100 files: it is stopped once they are printed. Several searches may run at the same time; each line starts with the text of its search.
+
+A peer announces a file under the 5 longest keywords of its name: the text needs at least one of them. A file that was just uploaded is found by other peers once the peer has announced its keywords: after about a minute, and after up to 10 minutes under a keyword that the peer announced before. The blocks that a search requests from other peers are kept in the blockchain cache, see the settings `CacheKeyword` and `CacheKeywordHours`.
+
 ### Download
 
 The command `download` downloads the file that a `peer://` URI names. The URI names the file by its File ID, or by its folder and file name:
@@ -82,7 +101,7 @@ download peer://[PEER ID]/1/folder/filename
 
 The client finds the file record in the blockchain of the publisher and downloads the file from the peers that store it, with up to 5 transfers at the same time. The progress is printed every 5 seconds. The file is stored in the warehouse, and is shared with other peers from its first fragment on.
 
-Once the file is whole, it is written to the download folder under the name of its file record. Characters of the name that are not valid in a file name on Windows, Linux or macOS are replaced by `_`. If a file exists in the download folder under that name, the command reports it and ends: the file that exists is kept.
+Once the file is whole, it is written to the download folder under the name of its file record. Characters of the name that are not valid in a file name on Windows, Linux or macOS, and control characters, are replaced by `_`. If a file exists in the download folder under that name, the command reports it and ends: the file that exists is kept.
 
 A download that ended before the file was whole continues with the fragments that are stored when the command is entered again.
 
@@ -160,6 +179,8 @@ CacheMet:               false         # Keeps the blockchain of each peer that r
 CacheMetHours:          24            # Time after the peer last reported its blockchain.
 CacheURI:               true          # Keeps the blocks that are requested to find the file record that a URI names.
 CacheURIHours:          168           # Time after a block was last requested for a URI.
+CacheKeyword:           true          # Keeps the blocks that are requested for the results of a keyword search.
+CacheKeywordHours:      168           # Time after a block was last requested for a keyword search.
 ```
 
 ## Web API

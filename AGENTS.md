@@ -22,11 +22,12 @@ Rules for AI agents working in this repository.
 | Path | Purpose |
 |---|---|
 | `Main.go` | Entry point: flags (`-webapi`, `-apikey`, `-watchpid`), config struct, `core.Init`, startup. Config file name is hard-coded to `Config.yaml`. |
-| `Command Line.go` | Interactive console: `help`, `status`, `peer list`, `search file`, `dht get/store`, `warehouse get/store`, `transfer list`, … |
+| `Command Line.go` | Interactive console: `help`, `status`, `peer list`, `debug search index`, `dht get/store`, `warehouse get/store`, `transfer list`, … |
 | `Command Debug.go` | Debug console commands (connect, watch, bucket refresh, probe transfer). |
 | `API.go` | Local web API on top of core's `webapi`: `/console` websocket and `/shutdown`. |
 | `File Transfer.go`, `Block Transfer.go` | Console-side file and block transfer with progress output. |
 | `File Upload.go` | The console command `upload <path>`: stores the file in the warehouse, prints the progress, adds the file record to the blockchain and prints the `peer://` URI of it. |
+| `File Search.go` | The console command `search <text>`: finds the files whose names have the keywords of the text and prints the name, the size and the `peer://` URI of each one. |
 | `File Download.go` | The console command `download <URI>`: finds the file record, downloads the file, prints the progress and writes the file to the download folder. |
 | `Debug.go`, `Debug empty.go` | `/debug` pprof endpoints, compiled only with `-tags debug`. |
 | `README.md` | Public documentation: build, use, config, web API, exit codes, firewall notes. |

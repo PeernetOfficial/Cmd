@@ -22,7 +22,7 @@ import (
 	"github.com/PeernetOfficial/core/warehouse"
 )
 
-// TestCommandArgument tests the command and the argument of a line of input: the commands download and upload take the text after them as it was entered, the other commands are the line in lower case.
+// TestCommandArgument tests the command and the argument of a line of input: the commands download, upload and search take the text after them as it was entered, the other commands are the line in lower case.
 func TestCommandArgument(t *testing.T) {
 	tests := []struct {
 		line, command, argument string
@@ -37,6 +37,12 @@ func TestCommandArgument(t *testing.T) {
 		{"Upload   /home/user/a file  ", "upload", "/home/user/a file"},
 		{"upload", "upload", ""},
 		{"uploads X", "uploads x", ""},
+		{"search Zebrafish Handbook 2026", "search", "Zebrafish Handbook 2026"},
+		{"SEARCH   Straße  ", "search", "Straße"},
+		{"search file", "search", "file"},
+		{"search", "search", ""},
+		{"searches X", "searches x", ""},
+		{"Debug Search Index", "debug search index", ""},
 		{"debug Watch", "debug watch", ""},
 		{"", "", ""},
 	}
@@ -66,6 +72,8 @@ func TestFileNameLocal(t *testing.T) {
 		{"stream.txt:hidden", "stream.txt_hidden"},
 		{`a<b>c"d|e?f*g`, "a_b_c_d_e_f_g"},
 		{"line\nbreak\ttab\x00zero\x7Fdelete", "line_break_tab_zero_delete"},
+		{"next\u0080line\u0085sequence\u009Bend\u009F", "next_line_sequence_end_"},
+		{"no\u00A0break", "no\u00A0break"},
 		{"invalid \xff\xfe encoding", "invalid _ encoding"},
 		{"name. . ", "name"},
 		{"", id.String()},
