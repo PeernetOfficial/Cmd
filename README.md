@@ -183,6 +183,14 @@ CacheKeyword:           true          # Keeps the blocks that are requested for 
 CacheKeywordHours:      168           # Time after a block was last requested for a keyword search.
 ```
 
+### Proxy
+
+With the setting `Proxy` in the `Config.yaml`, the client sends and receives all packets through a SOCKS5 proxy, and other peers see the IP address of the proxy. The proxy must support UDP. If the proxy is unreachable, the client does not start. See the [core library](https://github.com/PeernetOfficial/core#proxy) for details.
+
+```yaml
+Proxy: "socks5://user:password@127.0.0.1:1080"    # URL of the SOCKS5 proxy. Default not set.
+```
+
 ## Web API
 
 The web API described in the [core library](https://github.com/PeernetOfficial/core/tree/master/webapi#web-api) is only available if the listen parameter is specified either via command line parameter or via the settings file.
@@ -293,6 +301,7 @@ The application exits in case of the errors listed below and uses the specified 
 | 10         | ExitParamApiKeyInvalid | API key parameter is invalid.                       |
 | 11         | ExitErrorLocked        | Another process is running with the config file.    |
 | 12         | ExitErrorLockFile      | Error opening or locking the lock file.             |
+| 13         | ExitErrorProxy         | Error connecting to the proxy.                      |
 | 0xC000013A | STATUS_CONTROL_C_EXIT  | The application terminated as a result of a CTRL+C. |
 
 ## Windows User Privileges

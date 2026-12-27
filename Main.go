@@ -69,6 +69,8 @@ func main() {
 			fmt.Printf("Error parsing config file '%s' (make sure it is valid YAML format): %s\n", configFile, err.Error())
 		case core.ExitErrorLogInit:
 			fmt.Printf("Error opening log file: %s\n", err.Error())
+		case core.ExitErrorProxy:
+			fmt.Printf("Error connecting to the proxy of the setting 'Proxy' in the config file '%s': %s\n", configFile, err.Error())
 		default:
 			fmt.Printf("Unknown error %d initializing backend: %s\n", status, err.Error())
 		}
