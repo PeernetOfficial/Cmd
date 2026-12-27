@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -135,7 +136,11 @@ func userCommands(backend *core.Backend, input io.Reader, output io.Writer, term
 				features += "IPv6"
 			}
 
-			fmt.Fprintf(output, "User Agent: %s\nFeatures:   %s\n\n", backend.SelfUserAgent(), features)
+			fmt.Fprintf(output, "User Agent: %s\nFeatures:   %s\n", backend.SelfUserAgent(), features)
+			if proxy := proxyAddress(backend.Config.Proxy); proxy != "" {
+				fmt.Fprintf(output, "Proxy:      %s\n", proxy)
+			}
+			fmt.Fprintf(output, "\n")
 
 			fmt.Fprintf(output, "Listen Address                                  Multicast IP out                  External Address\n")
 
@@ -679,6 +684,16 @@ func addressToA(a *net.UDPAddr) (result string) {
 		return "<nil>"
 	}
 	return net.JoinHostPort(a.IP.String(), strconv.Itoa(a.Port))
+}
+
+// proxyAddress returns the host and port of the proxy of the setting Proxy, without the username and password of the setting. It returns an empty text if no proxy is set.
+func proxyAddress(setting string) (address string) {
+	parsed, err := url.Parse(setting)
+	if err != nil {
+		return ""
+	}
+
+	return parsed.Host
 }
 
 // connectionStatusToA translates the connection status to a readable text
