@@ -227,6 +227,7 @@ func testPeerID(start []byte, fill byte) (publicKey ed25519.PublicKey) {
 
 // TestPeerArgument tests the argument of a command that names a peer: a Peer ID names the peer, whether it is in the peer list or not,
 // and the first characters of a Peer ID name the one peer of the peer list whose Peer ID starts with them. Any other argument is answered with a message.
+// The first characters may have the end of the short form of a Peer ID as the console prints it, see textPeerShort: it is copied from the output with it.
 func TestPeerArgument(t *testing.T) {
 	keys := []ed25519.PublicKey{
 		testPeerID([]byte{0x4a, 0x93, 0xe8}, 0x11),
@@ -269,6 +270,23 @@ func TestPeerArgument(t *testing.T) {
 		{"list", nil, "'list' is no Peer ID: a Peer ID is hex-encoded and 64 characters long. Its first characters name a peer of the peer list.\n"},
 		{"4a93e8g", nil, "'4a93e8g' is no Peer ID: a Peer ID is hex-encoded and 64 characters long. Its first characters name a peer of the peer list.\n"},
 		{hex.EncodeToString(keys[0]) + "11", nil, "No peer of the peer list has a Peer ID that starts with '" + hex.EncodeToString(keys[0]) + "11'.\n"},
+
+		// The short form of a Peer ID, with the Unicode character or with dots at its end.
+		{"cfcc7777…", keys[6], ""},
+		{"cfcc7777..", keys[6], ""},
+		{"CFCC7777...", keys[6], ""},
+		{"4a93e811…", keys[0], ""},
+		{"c…", keys[6], ""},
+		{hex.EncodeToString(keys[1]) + "…", keys[1], ""},
+		{"4a93…", nil, "'4a93' names 2 peers of the peer list: 4a930f22.., 4a93e811... Enter more characters.\n"},
+		{"ab..", nil, "No peer of the peer list has a Peer ID that starts with 'ab'.\n"},
+		{hex.EncodeToString(unknown) + "..", unknown, ""},
+		{hex.EncodeToString(unknown)[:63] + "..", nil, "No peer of the peer list has a Peer ID that starts with '" + hex.EncodeToString(unknown)[:63] + "'.\n"},
+		{"…", nil, "'…' is no Peer ID: a Peer ID is hex-encoded and 64 characters long. Its first characters name a peer of the peer list.\n"},
+		{"..", nil, "'..' is no Peer ID: a Peer ID is hex-encoded and 64 characters long. Its first characters name a peer of the peer list.\n"},
+		{"cf…cc", nil, "'cf…cc' is no Peer ID: a Peer ID is hex-encoded and 64 characters long. Its first characters name a peer of the peer list.\n"},
+		{"..cfcc", nil, "'..cfcc' is no Peer ID: a Peer ID is hex-encoded and 64 characters long. Its first characters name a peer of the peer list.\n"},
+		{"LIST..", nil, "'list..' is no Peer ID: a Peer ID is hex-encoded and 64 characters long. Its first characters name a peer of the peer list.\n"},
 	}
 
 	for _, test := range tests {
@@ -283,8 +301,14 @@ func TestPeerArgument(t *testing.T) {
 		}
 	}
 
-	// Without a peer list a Peer ID names its peer, and its first characters name none.
+	// The end of the short form alone names no peer, also with one peer in the peer list.
 	c, output := testConsole()
+	if publicKey, valid := c.peerArgument("…", peers[:1]); valid || publicKey != nil || !strings.HasPrefix(output.String(), "'…' is no Peer ID: ") {
+		t.Errorf("end of the short form with one peer: public key %x valid %t message %q", []byte(publicKey), valid, output.String())
+	}
+
+	// Without a peer list a Peer ID names its peer, and its first characters name none.
+	c, output = testConsole()
 	if publicKey, valid := c.peerArgument(hex.EncodeToString(unknown), nil); !valid || !publicKey.Equal(unknown) || output.Len() != 0 {
 		t.Errorf("no peers: public key %x valid %t message %q", []byte(publicKey), valid, output.String())
 	}

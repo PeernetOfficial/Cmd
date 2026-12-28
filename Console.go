@@ -192,16 +192,18 @@ func (c *console) textPeerShort(publicKey ed25519.PublicKey) string {
 const peerArgumentList = 4
 
 // peerArgument returns the public key that an argument of a command names: the argument is a Peer ID, or the first characters of the Peer ID of exactly one of the peers.
+// The dots at its end are left out: the short form of a Peer ID as the console prints it, see textPeerShort, is taken as it is copied from the output.
 // An argument that names no peer or several of them is answered with a message.
 func (c *console) peerArgument(argument string, peers []*core.PeerInfo) (publicKey ed25519.PublicKey, valid bool) {
+	entered := strings.ToLower(argument)
+	argument = strings.TrimRight(entered, ".…")
+
 	if publicKey, err := core.PublicKeyFromPeerID(argument); err == nil {
 		return publicKey, true
 	}
 
-	argument = strings.ToLower(argument)
-
-	if strings.Trim(argument, "0123456789abcdef") != "" {
-		fmt.Fprintf(c.output, "%s: a Peer ID is hex-encoded and 64 characters long. Its first characters name a peer of the peer list.\n", c.colour(colourRed, "'"+argument+"' is no Peer ID"))
+	if argument == "" || strings.Trim(argument, "0123456789abcdef") != "" {
+		fmt.Fprintf(c.output, "%s: a Peer ID is hex-encoded and 64 characters long. Its first characters name a peer of the peer list.\n", c.colour(colourRed, "'"+entered+"' is no Peer ID"))
 		return nil, false
 	}
 

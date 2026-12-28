@@ -60,6 +60,8 @@ An argument `<peer>` is a Peer ID, or the first characters of one if they name e
 chat 4a93e8 Hello
 ```
 
+The short form of a Peer ID that the console prints, like `4a93e81d…`, is taken as it is copied from the output: the dots at the end of the argument are left out.
+
 On a terminal the console prints a prompt in front of the input, with an empty line above it after output, and uses colour and a few Unicode characters, for bars, arrows and shortened Peer IDs. Colour is left out if the environment variable `NO_COLOR` is set. Output that is no terminal, like the `/console` websocket or a file that the output is redirected to, is plain text without a prompt, with ASCII characters in the place of those Unicode characters.
 
 ### Status
