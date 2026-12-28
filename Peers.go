@@ -3,7 +3,7 @@ File Name:  Peers.go
 Copyright:  2026 Kleissner Ventures Ltd
 Author:     Peter Kleissner
 
-The commands peers and peer: the peer list with one line per peer, and one peer with its connections.
+The commands peers and peer: the peers of the peer list and of the relayed peer list with one line per peer, and one peer with its connections or its relays.
 */
 
 package main
@@ -21,7 +21,7 @@ import (
 	"github.com/PeernetOfficial/core/protocol"
 )
 
-// peerRow is a peer of the peer list as the console prints it.
+// peerRow is a peer of the peer list or of the relayed peer list as the console prints it.
 type peerRow struct {
 	publicKey ed25519.PublicKey
 	root      bool          // Whether it is a root peer.
@@ -38,6 +38,17 @@ type peerRow struct {
 	client    string        // User Agent that the peer reports.
 
 	connections []connectionRow
+
+	relayed bool       // Whether it is a peer of the relayed peer list: it is reached via a relay.
+	relays  []relayRow // Relays that a peer of the relayed peer list is reached through, the relay of the last packet first.
+}
+
+// relayRow is a relay of a peer of the relayed peer list as the console prints it.
+type relayRow struct {
+	publicKey ed25519.PublicKey // Peer ID of the relay.
+	lastIn    time.Duration     // Time since the last packet from the peer through the relay.
+	sent      uint64            // Count of packets sent to the peer through the relay.
+	received  uint64            // Count of packets received from the peer through the relay.
 }
 
 // connectionRow is a connection to a peer as the console prints it.
@@ -94,6 +105,25 @@ func peerRowOf(peer *core.PeerInfo, now time.Time) (row peerRow) {
 	return row
 }
 
+// peerRowRelayed returns a peer of the relayed peer list as the console prints it at the time now. relays is its entry in the list: the peer as it is reached via each of its relays, the relay of the last packet first.
+// The features, the version and the height of its blockchain are those that arrived through the relay of the last packet. The packets are counted over all relays.
+func peerRowRelayed(relays []*core.PeerInfo, now time.Time) (row peerRow) {
+	latest := relays[0]
+	row = peerRow{publicKey: latest.PublicKey, relayed: true, features: latest.Features, seen: since(latest.RelayLastPacketIn(), now), version: latest.BlockchainVersion, height: latest.BlockchainHeight}
+
+	for _, peer := range relays {
+		row.relays = append(row.relays, relayRow{publicKey: peer.Relay().PublicKey, lastIn: since(peer.RelayLastPacketIn(), now), sent: peer.StatsPacketSent, received: peer.StatsPacketReceived})
+		row.sent += peer.StatsPacketSent
+		row.received += peer.StatsPacketReceived
+
+		if row.client == "" {
+			row.client = peer.UserAgent
+		}
+	}
+
+	return row
+}
+
 // textAge returns a time that has passed as text in its highest unit: seconds, minutes, hours below 2 days, and days.
 func textAge(age time.Duration) string {
 	seconds := int64(age / time.Second)
@@ -128,7 +158,7 @@ func (c *console) textRTT(rtt time.Duration) string {
 	return rtt.Round(time.Millisecond).String()
 }
 
-// textPeerFlags returns the flags of a peer as letters: R for a root peer, N for one behind a NAT, P for a passive one,
+// textPeerFlags returns the flags of a peer as letters: R for a root peer, N for one behind a NAT, P for a passive one, T for one that is reached via a relay,
 // and for the features that the peer reports F for RELAY_FILE, 4 for IPv4_LISTEN and 6 for IPv6_LISTEN.
 func textPeerFlags(row *peerRow) (flags string) {
 	if row.root {
@@ -137,7 +167,9 @@ func textPeerFlags(row *peerRow) (flags string) {
 	if row.nat {
 		flags += "N"
 	}
-	if !row.active {
+	if row.relayed {
+		flags += "T"
+	} else if !row.active {
 		flags += "P"
 	}
 	if row.features&(1<<protocol.FeatureRelayFile) != 0 {
@@ -172,7 +204,21 @@ func textFeatures(features uint8) string {
 	return strings.Join(names, ", ")
 }
 
-// textPeers returns the text of the command peers: the counts of the peers by kind, and a table with one line per peer.
+// textRelays returns the relays of a peer for the column of the address: the relay of the last packet, and the count of its further relays.
+func (c *console) textRelays(relays []relayRow) (text string) {
+	if len(relays) == 0 {
+		return ""
+	}
+
+	text = "via " + c.textPeerShort(relays[0].publicKey)
+	if len(relays) > 1 {
+		text += fmt.Sprintf(" +%d", len(relays)-1)
+	}
+
+	return text
+}
+
+// textPeers returns the text of the command peers: the counts of the peers by kind, and a table with one line per peer. A peer that is reached via a relay has its relays in place of an address.
 // The User Agent comes from the peer: no control character of it reaches the output.
 func (c *console) textPeers(peers []peerRow) (text string) {
 	if len(peers) == 0 {
@@ -184,9 +230,14 @@ func (c *console) textPeers(peers []peerRow) (text string) {
 
 	for n := range peers {
 		peer := &peers[n]
-		counts.add(peer.root, peer.active, peer.nat)
-
 		address := peer.address
+		if peer.relayed {
+			counts.addRelayed()
+			address = c.textRelays(peer.relays)
+		} else {
+			counts.add(peer.root, peer.active, peer.nat)
+		}
+
 		if address == "" {
 			address = c.textNone()
 		}
@@ -211,12 +262,12 @@ func (c *console) textPeers(peers []peerRow) (text string) {
 		return cell
 	})
 
-	legend := fmt.Sprintf("%s root peer   %s behind NAT   %s passive   F relays files   4 listens on IPv4   6 listens on IPv6", c.colour(colourCyan, "R"), c.colour(colourYellow, "N"), c.colour(colourYellow, "P"))
+	legend := fmt.Sprintf("%s root peer   %s behind NAT   %s passive   T via relay   F relays files   4 listens on IPv4   6 listens on IPv6", c.colour(colourCyan, "R"), c.colour(colourYellow, "N"), c.colour(colourYellow, "P"))
 
 	return text + "\n" + legend + "\n" + c.colour(colourGrey, "peer <peer> prints one peer with its connections.") + "\n"
 }
 
-// textPeer returns the text of the command peer: one peer of the peer list with its connections.
+// textPeer returns the text of the command peer: one peer of the peer list with its connections, or one of the relayed peer list with its relays.
 func (c *console) textPeer(peer *peerRow) (text string) {
 	var flags []string
 	if peer.root {
@@ -225,7 +276,9 @@ func (c *console) textPeer(peer *peerRow) (text string) {
 	if peer.nat {
 		flags = append(flags, "behind NAT")
 	}
-	if !peer.active {
+	if peer.relayed {
+		flags = append(flags, "via relay")
+	} else if !peer.active {
 		flags = append(flags, c.colour(colourYellow, "passive"))
 	}
 	if len(flags) == 0 {
@@ -239,11 +292,31 @@ func (c *console) textPeer(peer *peerRow) (text string) {
 	text += fmt.Sprintf("Blockchain  version %d, height %d\n", peer.version, peer.height)
 	text += fmt.Sprintf("Packets     %d sent, %d received\n\n", peer.sent, peer.received)
 
+	if peer.relayed {
+		return text + c.textRelaysTable(peer.relays)
+	}
+
 	if len(peer.connections) == 0 {
 		return text + "No connections.\n"
 	}
 
 	return text + c.textConnections(peer.connections)
+}
+
+// textRelaysTable returns the table of the relays that a peer is reached through: the time since the last packet from the peer through each, and the packets sent and received through it.
+func (c *console) textRelaysTable(relays []relayRow) string {
+	var rows [][]string
+
+	for _, relay := range relays {
+		rows = append(rows, []string{c.textPeerShort(relay.publicKey), c.textAgeOrNone(relay.lastIn, " ago"), strconv.FormatUint(relay.sent, 10), strconv.FormatUint(relay.received, 10)})
+	}
+
+	return c.textTable([]string{"Relay", "Last in", "Sent", "Recv"}, rows, []int{2, 3}, func(column int, cell string) string {
+		if column == 0 {
+			return c.colour(colourGrey, cell)
+		}
+		return cell
+	})
 }
 
 // textConnections returns the table of the connections to a peer.
@@ -280,7 +353,7 @@ func (c *console) textConnections(connections []connectionRow) string {
 	})
 }
 
-// peers prints the peer list.
+// peers prints the peer list, and after it the peers of the relayed peer list.
 func (c *console) peers() {
 	now := time.Now()
 
@@ -289,22 +362,38 @@ func (c *console) peers() {
 		rows = append(rows, peerRowOf(peer, now))
 	}
 
+	relayed := c.backend.PeerlistRelayedGet()
+	sort.Slice(relayed, func(i, j int) bool {
+		return string(relayed[i][0].PublicKey) > string(relayed[j][0].PublicKey)
+	})
+	for _, relays := range relayed {
+		rows = append(rows, peerRowRelayed(relays, now))
+	}
+
 	fmt.Fprint(c.output, c.textPeers(rows))
 }
 
-// peer prints one peer of the peer list, which the argument names.
+// peer prints one peer of the peer list or of the relayed peer list, which the argument names.
 func (c *console) peer(argument string) {
-	publicKey, valid := c.peerArgument(argument, c.backend.PeerlistGet())
+	peers := c.backend.PeerlistGet()
+	for _, relays := range c.backend.PeerlistRelayedGet() {
+		peers = append(peers, relays[0])
+	}
+
+	publicKey, valid := c.peerArgument(argument, peers)
 	if !valid {
 		return
 	}
 
-	peer := c.backend.PeerlistLookup(publicKey)
-	if peer == nil {
-		fmt.Fprintf(c.output, "%s\n", c.colour(colourRed, "The peer is not in the peer list."))
-		return
-	}
+	now := time.Now()
 
-	row := peerRowOf(peer, time.Now())
-	fmt.Fprint(c.output, c.textPeer(&row))
+	if peer := c.backend.PeerlistLookup(publicKey); peer != nil {
+		row := peerRowOf(peer, now)
+		fmt.Fprint(c.output, c.textPeer(&row))
+	} else if relays := c.backend.PeerlistRelayedLookup(publicKey); len(relays) > 0 {
+		row := peerRowRelayed(relays, now)
+		fmt.Fprint(c.output, c.textPeer(&row))
+	} else {
+		fmt.Fprintf(c.output, "%s\n", c.colour(colourRed, "The peer is not in the peer list."))
+	}
 }

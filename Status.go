@@ -67,9 +67,9 @@ func (c *console) textTable(head []string, rows [][]string, right []int, colour 
 	return text
 }
 
-// peerCounts are the counts of the peers of the peer list by their kind.
+// peerCounts are the counts of the peers of the peer list by their kind, and the count of the peers of the relayed peer list.
 type peerCounts struct {
-	total, root, active, passive, nat int
+	total, root, active, passive, nat, relayed int
 }
 
 // add counts a peer: whether it is a root peer, whether it is active, passive otherwise, and whether it is behind a NAT.
@@ -89,18 +89,33 @@ func (counts *peerCounts) add(root, active, nat bool) {
 	}
 }
 
-// peersCount returns the counts of the peers by their kind.
-func peersCount(peers []*core.PeerInfo) (counts peerCounts) {
+// addRelayed counts a peer of the relayed peer list.
+func (counts *peerCounts) addRelayed() {
+	counts.total++
+	counts.relayed++
+}
+
+// peersCount returns the counts of the peers of the peer list by their kind, with the count of the peers of the relayed peer list.
+func peersCount(peers []*core.PeerInfo, relayed int) (counts peerCounts) {
 	for _, peer := range peers {
 		counts.add(peer.IsRootPeer, peer.IsActive(), peer.IsBehindNAT())
+	}
+
+	for n := 0; n < relayed; n++ {
+		counts.addRelayed()
 	}
 
 	return counts
 }
 
-// textPeerKinds returns the counts of the peers of each kind as text.
-func (c *console) textPeerKinds(counts peerCounts) string {
-	return fmt.Sprintf("%d root, %d %s, %d %s, %d behind NAT", counts.root, counts.active, c.colour(colourGreen, "active"), counts.passive, c.colour(colourYellow, "passive"), counts.nat)
+// textPeerKinds returns the counts of the peers of each kind as text. The peers that are reached via a relay are named if there is one.
+func (c *console) textPeerKinds(counts peerCounts) (text string) {
+	text = fmt.Sprintf("%d root, %d %s, %d %s, %d behind NAT", counts.root, counts.active, c.colour(colourGreen, "active"), counts.passive, c.colour(colourYellow, "passive"), counts.nat)
+	if counts.relayed > 0 {
+		text += fmt.Sprintf(", %d via relay", counts.relayed)
+	}
+
+	return text
 }
 
 // textPeerCounts returns the count of the peers and the counts of each kind as text.
@@ -290,7 +305,7 @@ func (c *console) status() {
 		version:           core.Version,
 		peerID:            hex.EncodeToString(backend.SelfPublicKey()),
 		running:           time.Since(started),
-		peers:             peersCount(backend.PeerlistGet()),
+		peers:             peersCount(backend.PeerlistGet(), len(backend.PeerlistRelayedGet())),
 		blockchainVersion: version,
 		blockchainHeight:  height,
 		transfers:         fileTransfers(transferRows(backend, time.Now())),
