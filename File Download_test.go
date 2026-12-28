@@ -22,38 +22,6 @@ import (
 	"github.com/PeernetOfficial/core/warehouse"
 )
 
-// TestCommandArgument tests the command and the argument of a line of input: the commands download, upload and search take the text after them as it was entered, the other commands are the line in lower case.
-func TestCommandArgument(t *testing.T) {
-	tests := []struct {
-		line, command, argument string
-	}{
-		{"download peer://AB/1/Folder/File Name.txt", "download", "peer://AB/1/Folder/File Name.txt"},
-		{"DOWNLOAD   peer://ab/0/id  ", "download", "peer://ab/0/id"},
-		{"download ", "download", ""},
-		{"download", "download", ""},
-		{"Peer List", "peer list", ""},
-		{"downloads x", "downloads x", ""},
-		{`upload C:\My Files\Report 2026.PDF`, "upload", `C:\My Files\Report 2026.PDF`},
-		{"Upload   /home/user/a file  ", "upload", "/home/user/a file"},
-		{"upload", "upload", ""},
-		{"uploads X", "uploads x", ""},
-		{"search Zebrafish Handbook 2026", "search", "Zebrafish Handbook 2026"},
-		{"SEARCH   Straße  ", "search", "Straße"},
-		{"search file", "search", "file"},
-		{"search", "search", ""},
-		{"searches X", "searches x", ""},
-		{"Debug Search Index", "debug search index", ""},
-		{"debug Watch", "debug watch", ""},
-		{"", "", ""},
-	}
-
-	for _, test := range tests {
-		if command, argument := commandArgument(test.line); command != test.command || argument != test.argument {
-			t.Errorf("line %q: command %q argument %q, expected %q and %q", test.line, command, argument, test.command, test.argument)
-		}
-	}
-}
-
 // TestFileNameLocal tests the name under which a file is written to the download folder: it is one element of a path, whatever the name of the file record is.
 func TestFileNameLocal(t *testing.T) {
 	id := uuid.MustParse("0193b6a8-7d2c-7e1f-9a4b-3c5d6e7f8091")

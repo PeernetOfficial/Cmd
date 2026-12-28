@@ -22,7 +22,8 @@ Rules for AI agents working in this repository.
 | Path | Purpose |
 |---|---|
 | `Main.go` | Entry point: flags (`-webapi`, `-apikey`, `-watchpid`), config struct, `core.Init`, startup. Config file name is hard-coded to `Config.yaml`. |
-| `Command Line.go` | Interactive console: `help`, `status`, `peer list`, `debug search index`, `dht get/store`, `warehouse get/store`, `transfer list`, … |
+| `Console.go` | The console: its commands with their arguments, the texts of the start and of `help`, how a line of input is split into command and argument, how an argument names a peer. |
+| `Command Line.go` | The loop of the console and what each command does: `status`, `peers`, `net`, `chat`, `transfers`, the `debug` commands. |
 | `Command Debug.go` | Debug console commands (connect, watch, bucket refresh, probe transfer). |
 | `API.go` | Local web API on top of core's `webapi`: `/console` websocket and `/shutdown`. |
 | `File Transfer.go`, `Block Transfer.go` | Console-side file and block transfer with progress output. |

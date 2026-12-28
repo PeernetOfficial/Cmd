@@ -25,551 +25,473 @@ import (
 	"github.com/PeernetOfficial/core/webapi"
 )
 
-func showHelp(output io.Writer) {
-	fmt.Fprint(output, "Please enter a command:\n"+
-		"help                          Show this help\n"+
-		"net list                      Lists all network adapters and their IPs\n"+
-		"status                        Get current status\n"+
-		"chat                          Send text to a peer\n"+
-		"peer list                     List current peers\n"+
-		"debug key create              Create Public-Private Key pair\n"+
-		"debug key self                List current Public-Private Key pair\n"+
-		"debug connect                 Attempts to connect to the target peer\n"+
-		"debug find blockchain         Looks up the peers that store a blockchain\n"+
-		"debug find keyword            Looks up the peers that announced a keyword\n"+
-		"debug search index            Search the local search index for files\n"+
-		"debug watch searches          Watch all outgoing DHT searches\n"+
-		"debug watch incoming          Watch all incoming information requests\n"+
-		"debug watch                   Watch packets and info requests for hash\n"+
-		"probe file transfer           Attempts to transfer and validate a remote file against a local file\n"+
-		"hash                          Create blake3 hash of input\n"+
-		"get block                     Get block from remote peer\n"+
-		"log error                     Set error log output\n"+
-		"exit                          Exit\n"+
-		"upload <path>                 Publish the file at the path on the blockchain of the user\n"+
-		"search <text>                 Find the files whose names have the keywords of the text\n"+
-		"download <URI>                Download the file that a peer:// URI names\n"+
-		"transfer list                 List of transfers\n"+
-		"\n")
-}
-
+// userCommands runs a console: it prints the text of the start and executes each line of the input as a command, until the terminate signal is raised.
 func userCommands(backend *core.Backend, input io.Reader, output io.Writer, terminateSignal chan struct{}) {
 	reader := bufio.NewReader(input)
-	monitoredHashes := make(map[string]struct{})
+	c := &console{backend: backend, output: output, monitored: make(map[string]struct{})}
 
 	defer func() { // unmonitor hashes in case of terminate signal
-		for hash := range monitoredHashes {
+		for hash := range c.monitored {
 			hashMonitorControl([]byte(hash), 1, nil)
 		}
 	}()
 
-	fmt.Fprint(output, appName+" "+core.Version+"\n------------------------------\n")
-	showHelp(output)
+	c.start()
 
 	for {
-		command, _, terminate := getUserOptionString(reader, terminateSignal)
+		line, _, terminate := readUserText(reader, terminateSignal)
 		if terminate {
 			return
 		}
 
-		command, argument := commandArgument(command)
-
-		switch command {
-		case "help", "?":
-			showHelp(output)
-
-		case "net list":
-			fmt.Fprint(output, NetworkListOutput())
-
-		case "debug key create":
-			publicKey, privateKey, err := core.NewPrivateKey()
-			if err != nil {
-				fmt.Fprintf(output, "Error: %s\n", err.Error())
-				return
-			}
-
-			fmt.Fprintf(output, "Private Key: %s\n", hex.EncodeToString(privateKey.Seed()))
-			fmt.Fprintf(output, "Public Key:  %s\n", hex.EncodeToString(publicKey))
-
-		case "debug key self":
-			privateKey, publicKey := backend.ExportPrivateKey()
-			fmt.Fprintf(output, "Private Key: %s\n", hex.EncodeToString(privateKey.Seed()))
-			fmt.Fprintf(output, "Public Key:  %s\n", hex.EncodeToString(publicKey))
-
-		case "peer list":
-			for _, peer := range GetPeerlistSorted(backend) {
-				info := ""
-				if peer.IsRootPeer {
-					info = " [root peer]"
-				}
-				if peer.IsBehindNAT() {
-					info += " [NAT]"
-				}
-				if !peer.IsActive() {
-					info += " [passive]"
-				}
-				userAgent := strings.ToValidUTF8(peer.UserAgent, "?")
-
-				fmt.Fprintf(output, "* Peer ID %s%s\n  User Agent: %s\n  Blockchain: version %d, height %d\n\n%s\n  Packets sent:      %d\n  Packets received:  %d\n\n", hex.EncodeToString(peer.PublicKey), info, userAgent, peer.BlockchainVersion, peer.BlockchainHeight, textPeerConnections(peer), peer.StatsPacketSent, peer.StatsPacketReceived)
-			}
-
-		case "chat":
-			fmt.Fprintf(output, "Enter peer ID:\n")
-			peerIDA, _, terminate := getUserOptionString(reader, terminateSignal)
-			if terminate {
-				return
-			}
-
-			publicKey, err := core.PublicKeyFromPeerID(peerIDA)
-			if err != nil {
-				fmt.Fprintf(output, "Invalid peer ID. It must be hex-encoded and 64 characters long.\n")
-				break
-			}
-
-			peer := backend.PeerlistLookup(publicKey)
-			if peer == nil {
-				fmt.Fprintf(output, "The peer is not in the peer list.\n")
-				break
-			}
-
-			fmt.Fprintf(output, "Enter text:\n")
-			text, _, terminate := getUserOptionString(reader, terminateSignal)
-			if terminate {
-				return
-			}
-
-			peer.Chat(text)
-
-		case "status":
-			_, publicKey := backend.ExportPrivateKey()
-			fmt.Fprintf(output, "----------------\nPublic Key: %s\n\n", hex.EncodeToString(publicKey))
-
-			features := ""
-			featureSupport := backend.FeatureSupport()
-			if featureSupport&(1<<protocol.FeatureIPv4Listen) > 0 {
-				features = "IPv4"
-			}
-			if featureSupport&(1<<protocol.FeatureIPv6Listen) > 0 {
-				if len(features) > 0 {
-					features += ", "
-				}
-				features += "IPv6"
-			}
-
-			fmt.Fprintf(output, "User Agent: %s\nFeatures:   %s\n", backend.SelfUserAgent(), features)
-			if proxy := proxyAddress(backend.Config.Proxy); proxy != "" {
-				fmt.Fprintf(output, "Proxy:      %s\n", proxy)
-			}
-			fmt.Fprintf(output, "\n")
-
-			fmt.Fprintf(output, "Listen Address                                  Multicast IP out                  External Address\n")
-
-			for _, network := range backend.GetNetworks(4) {
-				address, _, broadcastIPv4, ipExternal, externalPort := network.GetListen()
-
-				broadcastIPsA := ""
-				for n, broadcastIP := range broadcastIPv4 {
-					if n > 0 {
-						broadcastIPsA += ", "
-					}
-					broadcastIPsA += broadcastIP.String()
-				}
-
-				externalAddress := ""
-
-				if ipExternal != nil && !ipExternal.IsUnspecified() || externalPort > 0 {
-					externalIPA := "[unknown]"
-					externalPortA := ""
-					if ipExternal != nil && !ipExternal.IsUnspecified() {
-						externalIPA = ipExternal.String()
-					}
-					if externalPort > 0 {
-						externalPortA = strconv.Itoa(int(externalPort))
-					}
-
-					externalAddress = net.JoinHostPort(externalIPA, externalPortA)
-				}
-
-				fmt.Fprintf(output, "%-46s  %-32s  %s\n", address.String(), broadcastIPsA, externalAddress)
-			}
-			for _, network := range backend.GetNetworks(6) {
-				address, multicastIP, _, _, externalPort := network.GetListen()
-
-				externalPortA := ""
-				if externalPort > 0 {
-					externalPortA = strconv.Itoa(int(externalPort))
-				}
-
-				fmt.Fprintf(output, "%-46s  %-31s  %s\n", address.String(), multicastIP.String(), externalPortA)
-			}
-
-			fmt.Fprintf(output, "\nPeer ID                                                             Sent      Received  IP                                   Flags   RTT     \n")
-			for _, peer := range GetPeerlistSorted(backend) {
-				addressA := "N/A"
-				rttA := "N/A"
-				if connectionsActive := peer.GetConnections(true); len(connectionsActive) > 0 {
-					addressA = addressToA(connectionsActive[0].Address)
-				}
-				if rtt := peer.GetRTT(); rtt > 0 {
-					rttA = rtt.Round(time.Millisecond).String()
-				}
-				flagsA := ""
-				if peer.IsRootPeer {
-					flagsA = "R"
-				}
-				if peer.IsBehindNAT() {
-					flagsA += "N"
-				}
-				fmt.Fprintf(output, "%-66s  %-8d  %-8d  %-35s  %-6s  %-6s\n", hex.EncodeToString(peer.PublicKey), peer.StatsPacketSent, peer.StatsPacketReceived, addressA, flagsA, rttA)
-			}
-
-			fmt.Fprintf(output, "\n")
-
-		case "hash":
-			if text, valid, terminate := getUserOptionString(reader, terminateSignal); valid {
-				hash := core.Data2Hash([]byte(text))
-				fmt.Fprintf(output, "blake3 hash: %s\n", hex.EncodeToString(hash))
-			} else if terminate {
-				return
-			}
-
-		case "log error":
-			fmt.Fprintf(output, "Please choose the target output of error messages:\n0 = Log file (default)\n1 = Command line\n2 = Log file + command line\n3 = None\n")
-			if number, valid, terminate := getUserOptionInt(reader, terminateSignal); valid && number >= 0 && number <= 3 {
-				backend.Config.LogTarget = number
-			} else if terminate {
-				return
-			} else {
-				fmt.Fprintf(output, "Invalid option.\n")
-			}
-
-		case "debug connect":
-			fmt.Fprintf(output, "Please specify the target peer to connect to via DHT lookup by peer ID:\n")
-			text, valid, terminate := getUserOptionString(reader, terminateSignal)
-			if terminate {
-				return
-			} else if !valid {
-				break
-			}
-
-			publicKey, err := core.PublicKeyFromPeerID(text)
-			if err != nil {
-				fmt.Fprintf(output, "Invalid peer ID. It must be hex-encoded and 64 characters long.\n")
-				break
-			}
-
-			// is self?
-			if publicKey.Equal(backend.SelfPublicKey()) {
-				fmt.Fprintf(output, "Target node is self.\n")
-				break
-			}
-
-			debugCmdConnect(backend, publicKey, output)
-
-		case "debug find blockchain":
-			fmt.Fprintf(output, "Please specify the peer ID of the blockchain to look up the peers that store it:\n")
-			text, valid, terminate := getUserOptionString(reader, terminateSignal)
-			if terminate {
-				return
-			} else if !valid {
-				break
-			}
-
-			publicKey, err := core.PublicKeyFromPeerID(text)
-			if err != nil {
-				fmt.Fprintf(output, "Invalid peer ID. It must be hex-encoded and 64 characters long.\n")
-				break
-			}
-
-			debugCmdFindBlockchain(backend, publicKey, output)
-
-		case "debug find keyword":
-			fmt.Fprintf(output, "Please specify the text to look up the peers that announced its keywords:\n")
-			text, valid, terminate := getUserOptionString(reader, terminateSignal)
-			if terminate {
-				return
-			} else if !valid {
-				break
-			}
-
-			debugCmdFindKeyword(backend, text, output)
-
-		case "debug watch searches":
-			fmt.Fprintf(output, "Enable (1) or disable (0) watching of all outgoing DHT searches?\n")
-			if number, valid, terminate := getUserOptionInt(reader, terminateSignal); valid && number >= 0 && number <= 1 {
-				if number == 1 {
-					hashMonitorControl([]byte(keyMonitorAllSearches), 0, output)
-					monitoredHashes[keyMonitorAllSearches] = struct{}{}
-				} else {
-					hashMonitorControl([]byte(keyMonitorAllSearches), 1, output)
-					delete(monitoredHashes, keyMonitorAllSearches)
-				}
-			} else if terminate {
-				return
-			} else {
-				fmt.Fprintf(output, "Invalid option.\n")
-			}
-
-		case "debug watch incoming":
-			fmt.Fprintf(output, "Enable (1) or disable (0) watching of all incoming information requests?\n")
-			if number, valid, terminate := getUserOptionInt(reader, terminateSignal); valid && number >= 0 && number <= 1 {
-				if number == 1 {
-					hashMonitorControl([]byte(keyMonitorAllRequests), 0, output)
-					monitoredHashes[keyMonitorAllRequests] = struct{}{}
-				} else {
-					hashMonitorControl([]byte(keyMonitorAllRequests), 1, output)
-					delete(monitoredHashes, keyMonitorAllRequests)
-				}
-			} else if terminate {
-				return
-			} else {
-				fmt.Fprintf(output, "Invalid option.\n")
-			}
-
-		case "debug bucket refresh":
-			fmt.Fprintf(output, "Disable (1) or enable (0) bucket refresh. This can be useful to disable bucket refresh when debugging outgoing DHT searches. (current setting: %t)\n", dht.DisableBucketRefresh)
-			if number, valid, terminate := getUserOptionInt(reader, terminateSignal); valid && number >= 0 && number <= 1 {
-				dht.DisableBucketRefresh = number == 1
-			} else if terminate {
-				return
-			} else {
-				fmt.Fprintf(output, "Invalid option.\n")
-			}
-
-		case "debug watch":
-			fmt.Fprintf(output, "Enter hash of data or peer ID to watch. This monitors info requests and packets. Enter same hash again to remove from list.\n")
-			text, _, terminate := getUserOptionString(reader, terminateSignal)
-			if terminate {
-				return
-			}
-			var hash []byte
-			var err error
-			if hash, err = hex.DecodeString(text); err != nil || len(hash) != 256/8 {
-				fmt.Fprintf(output, "Invalid hash. Hex-encoded 64 character hash expected.\n")
-				break
-			}
-
-			added := hashMonitorControl(hash, 2, output)
-			if added {
-				monitoredHashes[string(hash)] = struct{}{}
-				fmt.Fprintf(output, "The hash was added to the monitoring list.\n")
-			} else {
-				delete(monitoredHashes, string(hash))
-				fmt.Fprintf(output, "The hash was removed from the monitoring list.\n")
-			}
-
-		case "probe file transfer":
-			fmt.Fprintf(output, "Enter peer ID to connect:\n")
-			peerIDA, _, terminate := getUserOptionString(reader, terminateSignal)
-			if terminate {
-				return
-			}
-			fmt.Fprintf(output, "Enter file hash:\n")
-			fileHashA, _, terminate := getUserOptionString(reader, terminateSignal)
-			if terminate {
-				return
-			}
-
-			fileHash, valid1 := webapi.DecodeBlake3Hash(fileHashA)
-			publicKey, errPeer := core.PublicKeyFromPeerID(peerIDA)
-
-			if errPeer != nil {
-				fmt.Fprintf(output, "Invalid peer ID.\n")
-				break
-			} else if !valid1 {
-				fmt.Fprintf(output, "Invalid file hash.\n")
-				break
-			}
-
-			peer, err := webapi.PeerConnectPublicKey(backend, publicKey, time.Second*10)
-			if err != nil {
-				fmt.Fprintf(output, "Could not connect to peer: %s\n", err.Error())
-				break
-			}
-
-			go transferCompareFile(peer, fileHash, output)
-
-		case "get block":
-			fmt.Fprintf(output, "Enter peer ID:\n")
-			peerIDA, _, terminate := getUserOptionString(reader, terminateSignal)
-			if terminate {
-				return
-			}
-			fmt.Fprintf(output, "Enter peer ID of the blockchain, or nothing for the blockchain of the peer:\n")
-			blockchainIDA, _, terminate := getUserOptionString(reader, terminateSignal)
-			if terminate {
-				return
-			}
-			fmt.Fprintf(output, "Enter block number:\n")
-			blockNumber, _, terminate := getUserOptionInt(reader, terminateSignal)
-			if terminate {
-				return
-			}
-
-			publicKey, errPeer := core.PublicKeyFromPeerID(peerIDA)
-
-			if errPeer != nil {
-				fmt.Fprintf(output, "Invalid peer ID.\n")
-				break
-			} else if blockNumber < 0 {
-				fmt.Fprintf(output, "Invalid block number.\n")
-				break
-			}
-
-			blockchainPublicKey := publicKey
-			if blockchainIDA != "" {
-				if blockchainPublicKey, errPeer = core.PublicKeyFromPeerID(blockchainIDA); errPeer != nil {
-					fmt.Fprintf(output, "Invalid peer ID of the blockchain.\n")
-					break
-				}
-			}
-
-			peer, err := webapi.PeerConnectPublicKey(backend, publicKey, time.Second*10)
-			if err != nil {
-				fmt.Fprintf(output, "Could not connect to peer: %s\n", err.Error())
-				break
-			}
-
-			// The blockchain of the peer is requested in the version that the peer reports.
-			if blockchainIDA == "" {
-				go blockTransfer(peer, peer.PublicKey, peer.BlockchainVersion, uint64(blockNumber), output)
-			} else {
-				go blockTransferStored(backend, peer, blockchainPublicKey, uint64(blockNumber), output)
-			}
-
-		case "exit":
-			backend.LogError("userCommands", "graceful exit via user terminal command\n")
-			os.Exit(core.ExitGraceful)
-
-		case "debug search index":
-			text, _, terminate := getUserOptionString(reader, terminateSignal)
-			if terminate {
-				return
-			}
-
-			results := backend.SearchIndex.Search(text)
-			if len(results) == 0 {
-				fmt.Fprintf(output, "No results found.\n")
-				break
-			}
-
-			for _, result := range results {
-				fmt.Fprintf(output, "- File ID               %s\n", result.FileID.String())
-				fmt.Fprintf(output, "  Public Key            %s\n", hex.EncodeToString(result.PublicKey))
-				fmt.Fprintf(output, "  Block Number          %d\n", result.BlockNumber)
-				keywords := ""
-				for n, selector := range result.Selectors {
-					if n > 0 {
-						keywords += ", "
-					}
-					keywords += selector.Word
-				}
-				fmt.Fprintf(output, "  Found via keywords    %s\n", keywords)
-			}
-
-		case "download":
-			if argument == "" {
-				fmt.Fprintf(output, "Usage: download <URI>\n")
-				break
-			}
-
-			uri, err := core.ParseURI(argument)
-			if err != nil {
-				fmt.Fprintf(output, "Invalid URI: %s\n", err.Error())
-				break
-			}
-
-			go downloadFile(backend, uri, config.DownloadFolder, output)
-
-		case "upload":
-			path := uploadPath(argument)
-			if path == "" {
-				fmt.Fprintf(output, "Usage: upload <path>\n")
-				break
-			}
-
-			go uploadFile(backend, path, output)
-
-		case "search":
-			if argument == "" {
-				fmt.Fprintf(output, "Usage: search <text>\n")
-				break
-			}
-
-			go searchFiles(backend.FindFiles, argument, output)
-
-		case "transfer list":
-			var textF, textB string
-
-			for _, session := range backend.LiteSessions() {
-				if virtualConn, ok := session.Data.(*core.VirtualPacketConn); ok {
-					if fileStats, ok := virtualConn.Stats.(*core.FileTransferStats); ok {
-						var direction string
-						switch fileStats.Direction {
-						case core.DirectionIn:
-							direction = "In"
-						case core.DirectionOut:
-							direction = "Out"
-						case core.DirectionBi:
-							direction = "Bi"
-						}
-
-						textF += fmt.Sprintf("%-12s  %-12s  %-12s  %-3s  %-10d %-10d %-20d",
-							shortenText(session.ID.String(), 8), shortenText(hex.EncodeToString(virtualConn.Peer.PublicKey), 8), shortenText(hex.EncodeToString(fileStats.Hash), 8),
-							direction, fileStats.FileSize, fileStats.Offset, fileStats.Limit)
-
-						status := "Active"
-						if reason := virtualConn.GetTerminateReason(); reason > 0 {
-							status = "Terminated. " + translateTerminateReason(reason)
-						}
-
-						textF += fmt.Sprintf(" | %s %s\n", transferStatsText(virtualConn), status)
-					} else if blockStats, ok := virtualConn.Stats.(*core.BlockTransferStats); ok {
-						var direction, targetBlocks string
-						switch blockStats.Direction {
-						case core.DirectionIn:
-							direction = "In"
-						case core.DirectionOut:
-							direction = "Out"
-						case core.DirectionBi:
-							direction = "Bi"
-						}
-
-						for n, block := range blockStats.TargetBlocks {
-							if n > 0 {
-								targetBlocks += ", "
-							}
-							targetBlocks += fmt.Sprintf("%d-%d", block.Offset, block.Limit)
-						}
-
-						textB += fmt.Sprintf("%-12s  %-12s  %-12s  %-17s %-3s ",
-							shortenText(session.ID.String(), 8), shortenText(hex.EncodeToString(virtualConn.Peer.PublicKey), 8), shortenText(hex.EncodeToString(blockStats.BlockchainPublicKey), 8),
-							targetBlocks, direction)
-
-						status := "Active"
-						if reason := virtualConn.GetTerminateReason(); reason > 0 {
-							status = "Terminated. " + translateTerminateReason(reason)
-						}
-
-						textB += fmt.Sprintf(" | %s %s\n", transferStatsText(virtualConn), status)
-					}
-				}
-			}
-
-			if textF != "" {
-				fmt.Fprintf(output, "Lite ID       Peer          Hash          Way  File Size  Offset     Limit                | Data       Lost     ACK      Acknowledged RTT        Window     Speed          %%       Started              Status\n%s", textF)
-			}
-			if textB != "" {
-				fmt.Fprintf(output, "Lite ID       Peer          Blockchain    Target Blocks     Way  | Data       Lost     ACK      Acknowledged RTT        Window     Speed          %%       Started              Status\n%s", textB)
-			}
-
-			if textF == "" && textB == "" {
-				fmt.Fprintf(output, "No transfers.\n")
-			}
-
-		default:
-			fmt.Fprintf(output, "Unknown command.\n")
+		c.command(line)
+	}
+}
+
+// command executes a line of input. A line that starts with no command, and a command without an argument that it needs, are answered with a message.
+func (c *console) command(line string) {
+	command, argument := commandArgument(line)
+
+	switch {
+	case command == "" && argument == "":
+		return
+
+	case command == "":
+		fmt.Fprintf(c.output, "Unknown command '%s'. help lists the commands.\n", argument)
+		return
+
+	case (commands[command] == command) != (argument == ""):
+		c.usage(command)
+		return
+	}
+
+	backend, output := c.backend, c.output
+	arguments := strings.Fields(argument)
+
+	switch command {
+	case "help", "?":
+		fmt.Fprint(output, helpAll)
+
+	case "net":
+		fmt.Fprint(output, NetworkListOutput())
+
+	case "debug key new":
+		publicKey, privateKey, err := core.NewPrivateKey()
+		if err != nil {
+			fmt.Fprintf(output, "Error: %s\n", err.Error())
+			break
 		}
+
+		fmt.Fprintf(output, "Private Key: %s\nPublic Key:  %s\n", hex.EncodeToString(privateKey.Seed()), hex.EncodeToString(publicKey))
+
+	case "debug key":
+		privateKey, publicKey := backend.ExportPrivateKey()
+		fmt.Fprintf(output, "Private Key: %s\nPublic Key:  %s\n", hex.EncodeToString(privateKey.Seed()), hex.EncodeToString(publicKey))
+
+	case "peers":
+		c.peers()
+
+	case "chat":
+		peerA, text, _ := strings.Cut(argument, " ")
+		if text = strings.TrimSpace(text); text == "" {
+			c.usage(command)
+			break
+		}
+
+		publicKey, valid := c.peerArgument(peerA, backend.PeerlistGet())
+		if !valid {
+			break
+		}
+
+		peer := backend.PeerlistLookup(publicKey)
+		if peer == nil {
+			fmt.Fprintf(output, "The peer is not in the peer list.\n")
+			break
+		}
+
+		peer.Chat(text)
+		fmt.Fprintf(output, "Chat to %s: sent.\n", c.textPeerShort(publicKey))
+
+	case "status":
+		c.status()
+
+	case "debug hash":
+		fmt.Fprintf(output, "blake3 hash: %s\n", hex.EncodeToString(core.Data2Hash([]byte(argument))))
+
+	case "debug log":
+		targets := map[string]int{"file": 0, "console": 1, "both": 2, "none": 3}
+
+		target, valid := targets[strings.ToLower(argument)]
+		if !valid {
+			c.usage(command)
+			break
+		}
+
+		backend.Config.LogTarget = target
+		fmt.Fprintf(output, "Error messages go to: %s.\n", strings.ToLower(argument))
+
+	case "debug connect":
+		publicKey, valid := c.peerArgument(argument, backend.PeerlistGet())
+		if !valid {
+			break
+		}
+
+		// is self?
+		if publicKey.Equal(backend.SelfPublicKey()) {
+			fmt.Fprintf(output, "Target node is self.\n")
+			break
+		}
+
+		debugCmdConnect(backend, publicKey, output)
+
+	case "debug find blockchain":
+		publicKey, valid := c.peerArgument(argument, backend.PeerlistGet())
+		if !valid {
+			break
+		}
+
+		debugCmdFindBlockchain(backend, publicKey, output)
+
+	case "debug find keyword":
+		debugCmdFindKeyword(backend, argument, output)
+
+	case "debug watch searches", "debug watch incoming":
+		on, valid := argumentOnOff(argument)
+		if !valid {
+			c.usage(command)
+			break
+		}
+
+		key, what := keyMonitorAllSearches, "outgoing DHT searches"
+		if command == "debug watch incoming" {
+			key, what = keyMonitorAllRequests, "incoming information requests"
+		}
+
+		if on {
+			hashMonitorControl([]byte(key), 0, output)
+			c.monitored[key] = struct{}{}
+			fmt.Fprintf(output, "All %s are printed.\n", what)
+		} else {
+			hashMonitorControl([]byte(key), 1, output)
+			delete(c.monitored, key)
+			fmt.Fprintf(output, "The %s are not printed any more.\n", what)
+		}
+
+	case "debug bucket refresh":
+		on, valid := argumentOnOff(argument)
+		if !valid {
+			c.usage(command)
+			break
+		}
+
+		// Switching the refresh off can be useful when debugging outgoing DHT searches.
+		dht.DisableBucketRefresh = !on
+		fmt.Fprintf(output, "Refresh of the buckets: %s.\n", strings.ToLower(argument))
+
+	case "debug watch":
+		hash, err := hex.DecodeString(argument)
+		if err != nil || len(hash) != 256/8 {
+			fmt.Fprintf(output, "Invalid hash. Hex-encoded 64 character hash expected.\n")
+			break
+		}
+
+		if hashMonitorControl(hash, 2, output) {
+			c.monitored[string(hash)] = struct{}{}
+			fmt.Fprintf(output, "The hash was added to the monitoring list.\n")
+		} else {
+			delete(c.monitored, string(hash))
+			fmt.Fprintf(output, "The hash was removed from the monitoring list.\n")
+		}
+
+	case "debug probe":
+		if len(arguments) != 2 {
+			c.usage(command)
+			break
+		}
+
+		publicKey, valid := c.peerArgument(arguments[0], backend.PeerlistGet())
+		if !valid {
+			break
+		}
+
+		fileHash, valid := webapi.DecodeBlake3Hash(arguments[1])
+		if !valid {
+			fmt.Fprintf(output, "Invalid file hash.\n")
+			break
+		}
+
+		peer, err := webapi.PeerConnectPublicKey(backend, publicKey, time.Second*10)
+		if err != nil {
+			fmt.Fprintf(output, "Could not connect to peer: %s\n", err.Error())
+			break
+		}
+
+		go transferCompareFile(peer, fileHash, output)
+
+	case "debug block":
+		if len(arguments) != 2 && len(arguments) != 3 {
+			c.usage(command)
+			break
+		}
+
+		publicKey, valid := c.peerArgument(arguments[0], backend.PeerlistGet())
+		if !valid {
+			break
+		}
+
+		blockNumber, err := strconv.ParseUint(arguments[1], 10, 64)
+		if err != nil {
+			fmt.Fprintf(output, "Invalid block number.\n")
+			break
+		}
+
+		blockchainPublicKey := publicKey
+		if len(arguments) == 3 {
+			if blockchainPublicKey, valid = c.peerArgument(arguments[2], backend.PeerlistGet()); !valid {
+				break
+			}
+		}
+
+		peer, err := webapi.PeerConnectPublicKey(backend, publicKey, time.Second*10)
+		if err != nil {
+			fmt.Fprintf(output, "Could not connect to peer: %s\n", err.Error())
+			break
+		}
+
+		// The blockchain of the peer is requested in the version that the peer reports.
+		if len(arguments) == 2 {
+			go blockTransfer(peer, peer.PublicKey, peer.BlockchainVersion, blockNumber, output)
+		} else {
+			go blockTransferStored(backend, peer, blockchainPublicKey, blockNumber, output)
+		}
+
+	case "exit":
+		backend.LogError("userCommands", "graceful exit via user terminal command\n")
+		os.Exit(core.ExitGraceful)
+
+	case "debug index":
+		results := backend.SearchIndex.Search(argument)
+		if len(results) == 0 {
+			fmt.Fprintf(output, "No results found.\n")
+			break
+		}
+
+		for _, result := range results {
+			fmt.Fprintf(output, "- File ID               %s\n", result.FileID.String())
+			fmt.Fprintf(output, "  Public Key            %s\n", hex.EncodeToString(result.PublicKey))
+			fmt.Fprintf(output, "  Block Number          %d\n", result.BlockNumber)
+			keywords := ""
+			for n, selector := range result.Selectors {
+				if n > 0 {
+					keywords += ", "
+				}
+				keywords += selector.Word
+			}
+			fmt.Fprintf(output, "  Found via keywords    %s\n", keywords)
+		}
+
+	case "download":
+		uri, err := core.ParseURI(argument)
+		if err != nil {
+			fmt.Fprintf(output, "Invalid URI: %s\n", err.Error())
+			break
+		}
+
+		go downloadFile(backend, uri, config.DownloadFolder, output)
+
+	case "upload":
+		path := uploadPath(argument)
+		if path == "" {
+			c.usage(command)
+			break
+		}
+
+		go uploadFile(backend, path, output)
+
+	case "search":
+		go searchFiles(backend.FindFiles, argument, output)
+
+	case "transfers":
+		c.transfers()
+	}
+}
+
+// peers prints the peers of the peer list, each with its connections.
+func (c *console) peers() {
+	for _, peer := range GetPeerlistSorted(c.backend) {
+		info := ""
+		if peer.IsRootPeer {
+			info = " [root peer]"
+		}
+		if peer.IsBehindNAT() {
+			info += " [NAT]"
+		}
+		if !peer.IsActive() {
+			info += " [passive]"
+		}
+		userAgent := strings.ToValidUTF8(peer.UserAgent, "?")
+
+		fmt.Fprintf(c.output, "* Peer ID %s%s\n  User Agent: %s\n  Blockchain: version %d, height %d\n\n%s\n  Packets sent:      %d\n  Packets received:  %d\n\n", hex.EncodeToString(peer.PublicKey), info, userAgent, peer.BlockchainVersion, peer.BlockchainHeight, textPeerConnections(peer), peer.StatsPacketSent, peer.StatsPacketReceived)
+	}
+}
+
+// status prints the Peer ID of the client, its listen addresses and its peers.
+func (c *console) status() {
+	backend, output := c.backend, c.output
+
+	_, publicKey := backend.ExportPrivateKey()
+	fmt.Fprintf(output, "----------------\nPublic Key: %s\n\n", hex.EncodeToString(publicKey))
+
+	features := ""
+	featureSupport := backend.FeatureSupport()
+	if featureSupport&(1<<protocol.FeatureIPv4Listen) > 0 {
+		features = "IPv4"
+	}
+	if featureSupport&(1<<protocol.FeatureIPv6Listen) > 0 {
+		if len(features) > 0 {
+			features += ", "
+		}
+		features += "IPv6"
+	}
+
+	fmt.Fprintf(output, "User Agent: %s\nFeatures:   %s\n", backend.SelfUserAgent(), features)
+	if proxy := proxyAddress(backend.Config.Proxy); proxy != "" {
+		fmt.Fprintf(output, "Proxy:      %s\n", proxy)
+	}
+	fmt.Fprintf(output, "\n")
+
+	fmt.Fprintf(output, "Listen Address                                  Multicast IP out                  External Address\n")
+
+	for _, network := range backend.GetNetworks(4) {
+		address, _, broadcastIPv4, ipExternal, externalPort := network.GetListen()
+
+		broadcastIPsA := ""
+		for n, broadcastIP := range broadcastIPv4 {
+			if n > 0 {
+				broadcastIPsA += ", "
+			}
+			broadcastIPsA += broadcastIP.String()
+		}
+
+		externalAddress := ""
+
+		if ipExternal != nil && !ipExternal.IsUnspecified() || externalPort > 0 {
+			externalIPA := "[unknown]"
+			externalPortA := ""
+			if ipExternal != nil && !ipExternal.IsUnspecified() {
+				externalIPA = ipExternal.String()
+			}
+			if externalPort > 0 {
+				externalPortA = strconv.Itoa(int(externalPort))
+			}
+
+			externalAddress = net.JoinHostPort(externalIPA, externalPortA)
+		}
+
+		fmt.Fprintf(output, "%-46s  %-32s  %s\n", address.String(), broadcastIPsA, externalAddress)
+	}
+	for _, network := range backend.GetNetworks(6) {
+		address, multicastIP, _, _, externalPort := network.GetListen()
+
+		externalPortA := ""
+		if externalPort > 0 {
+			externalPortA = strconv.Itoa(int(externalPort))
+		}
+
+		fmt.Fprintf(output, "%-46s  %-31s  %s\n", address.String(), multicastIP.String(), externalPortA)
+	}
+
+	fmt.Fprintf(output, "\nPeer ID                                                             Sent      Received  IP                                   Flags   RTT     \n")
+	for _, peer := range GetPeerlistSorted(backend) {
+		addressA := "N/A"
+		rttA := "N/A"
+		if connectionsActive := peer.GetConnections(true); len(connectionsActive) > 0 {
+			addressA = addressToA(connectionsActive[0].Address)
+		}
+		if rtt := peer.GetRTT(); rtt > 0 {
+			rttA = rtt.Round(time.Millisecond).String()
+		}
+		flagsA := ""
+		if peer.IsRootPeer {
+			flagsA = "R"
+		}
+		if peer.IsBehindNAT() {
+			flagsA += "N"
+		}
+		fmt.Fprintf(output, "%-66s  %-8d  %-8d  %-35s  %-6s  %-6s\n", hex.EncodeToString(peer.PublicKey), peer.StatsPacketSent, peer.StatsPacketReceived, addressA, flagsA, rttA)
+	}
+
+	fmt.Fprintf(output, "\n")
+}
+
+// transfers prints the transfers of files and of blocks with other peers.
+func (c *console) transfers() {
+	var textF, textB string
+
+	for _, session := range c.backend.LiteSessions() {
+		if virtualConn, ok := session.Data.(*core.VirtualPacketConn); ok {
+			if fileStats, ok := virtualConn.Stats.(*core.FileTransferStats); ok {
+				var direction string
+				switch fileStats.Direction {
+				case core.DirectionIn:
+					direction = "In"
+				case core.DirectionOut:
+					direction = "Out"
+				case core.DirectionBi:
+					direction = "Bi"
+				}
+
+				textF += fmt.Sprintf("%-12s  %-12s  %-12s  %-3s  %-10d %-10d %-20d",
+					shortenText(session.ID.String(), 8), shortenText(hex.EncodeToString(virtualConn.Peer.PublicKey), 8), shortenText(hex.EncodeToString(fileStats.Hash), 8),
+					direction, fileStats.FileSize, fileStats.Offset, fileStats.Limit)
+
+				status := "Active"
+				if reason := virtualConn.GetTerminateReason(); reason > 0 {
+					status = "Terminated. " + translateTerminateReason(reason)
+				}
+
+				textF += fmt.Sprintf(" | %s %s\n", transferStatsText(virtualConn), status)
+			} else if blockStats, ok := virtualConn.Stats.(*core.BlockTransferStats); ok {
+				var direction, targetBlocks string
+				switch blockStats.Direction {
+				case core.DirectionIn:
+					direction = "In"
+				case core.DirectionOut:
+					direction = "Out"
+				case core.DirectionBi:
+					direction = "Bi"
+				}
+
+				for n, block := range blockStats.TargetBlocks {
+					if n > 0 {
+						targetBlocks += ", "
+					}
+					targetBlocks += fmt.Sprintf("%d-%d", block.Offset, block.Limit)
+				}
+
+				textB += fmt.Sprintf("%-12s  %-12s  %-12s  %-17s %-3s ",
+					shortenText(session.ID.String(), 8), shortenText(hex.EncodeToString(virtualConn.Peer.PublicKey), 8), shortenText(hex.EncodeToString(blockStats.BlockchainPublicKey), 8),
+					targetBlocks, direction)
+
+				status := "Active"
+				if reason := virtualConn.GetTerminateReason(); reason > 0 {
+					status = "Terminated. " + translateTerminateReason(reason)
+				}
+
+				textB += fmt.Sprintf(" | %s %s\n", transferStatsText(virtualConn), status)
+			}
+		}
+	}
+
+	if textF != "" {
+		fmt.Fprintf(c.output, "Lite ID       Peer          Hash          Way  File Size  Offset     Limit                | Data       Lost     ACK      Acknowledged RTT        Window     Speed          %%       Started              Status\n%s", textF)
+	}
+	if textB != "" {
+		fmt.Fprintf(c.output, "Lite ID       Peer          Blockchain    Target Blocks     Way  | Data       Lost     ACK      Acknowledged RTT        Window     Speed          %%       Started              Status\n%s", textB)
+	}
+
+	if textF == "" && textB == "" {
+		fmt.Fprintf(c.output, "No transfers.\n")
 	}
 }
 
@@ -746,20 +668,6 @@ func GetPeerlistSorted(backend *core.Backend) (peers []*core.PeerInfo) {
 
 // ---- command-line helper functions ----
 
-// commandArgument returns the command of a line of input, in lower case, and its argument. The commands download, upload and search are followed by a space and their argument, which is returned as it was entered.
-// The other commands take no argument: the line is the command.
-func commandArgument(line string) (command, argument string) {
-	if word, text, found := strings.Cut(line, " "); found {
-		for _, command := range []string{"download", "upload", "search"} {
-			if strings.EqualFold(word, command) {
-				return command, strings.TrimSpace(text)
-			}
-		}
-	}
-
-	return strings.ToLower(line), ""
-}
-
 // timeRetryUserInput defines how long the code waits for user input from reader before trying again
 // The termination signal takes effect once the reader is drained and returns io.EOF.
 const timeRetryUserInput = 500 * time.Millisecond
@@ -780,38 +688,6 @@ func readUserText(reader *bufio.Reader, terminateSignal <-chan struct{}) (text s
 
 		time.Sleep(timeRetryUserInput)
 	}
-}
-
-func getUserOptionString(reader *bufio.Reader, terminateSignal <-chan struct{}) (response string, valid, terminate bool) {
-	return readUserText(reader, terminateSignal)
-}
-
-func getUserOptionBool(reader *bufio.Reader, terminateSignal <-chan struct{}) (response bool, valid, terminate bool) {
-	responseA, valid, terminate := readUserText(reader, terminateSignal)
-	if !valid || terminate {
-		return false, valid, terminate
-	}
-
-	responseI, err := strconv.Atoi(responseA)
-	if err != nil || (responseI != 0 && responseI != 1) {
-		return false, false, false
-	}
-
-	return responseI == 1, true, false
-}
-
-func getUserOptionInt(reader *bufio.Reader, terminateSignal <-chan struct{}) (response int, valid, terminate bool) {
-	responseA, valid, terminate := readUserText(reader, terminateSignal)
-	if !valid || terminate {
-		return 0, valid, terminate
-	}
-
-	responseI, err := strconv.Atoi(responseA)
-	if err != nil {
-		return 0, false, false
-	}
-
-	return responseI, true, false
 }
 
 func shortenText(text string, maxLength uint64) string {

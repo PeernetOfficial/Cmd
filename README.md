@@ -36,20 +36,31 @@ signtool sign /a /fd SHA256 Cmd.exe
 
 ## Use
 
-Simply start it and then use the listed commands:
+Start it. The console prints the version of the client, its Peer ID, what it listens on, the download folder and the first commands:
 
 ```
 C:\Peernet\Cmd>Cmd
-Peernet Cmd 0.1
-------------------------------
-Please enter a command:
-help               Show this help
-net list           Lists all network adapters and their IPs
-status             Get current status
-chat               Send text to a peer
-peer list          List current peers
-debug key create   Create Public-Private Key pair
-debug key self     List current Public-Private Key pair
+Peernet Cmd  [VERSION]
+Peer ID    [PEER ID]
+Listening  UDP port 112, IPv4 and IPv6
+Downloads  C:\Peernet\Cmd\Downloads
+
+  upload <path>         Share a file
+  search <text>         Find files by name
+  download <URI>        Download the file of a peer:// URI
+
+  status                Own Peer ID, addresses and peers
+  help                  All commands
+
+Connected to the first peer.
+```
+
+A command is entered in one line, with its arguments after it. The command `help` lists every command in three groups: the commands for files, the commands for the network (`status`, `peers`, `net`, `chat`) and the debug commands, which start with `debug`.
+
+An argument `<peer>` is a Peer ID, or the first characters of one if they name exactly one peer of the peer list:
+
+```
+chat 4a93e8 Hello
 ```
 
 ### Upload
