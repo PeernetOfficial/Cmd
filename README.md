@@ -64,7 +64,7 @@ On a terminal the console prints a prompt in front of the input and uses colour 
 
 ### Status
 
-The command `status` prints the state of the client on one screen: its Peer ID, the time that it runs, the count of peers by kind, the version and the height of its blockchain, the files that are transferred with other peers and their speed, the download folder, the proxy, and the listen addresses with their network adapter and their external address as far as it is known.
+The command `status` prints the state of the client on one screen: its Peer ID, the time that it runs, the count of peers by kind, the version and the height of its blockchain, the download folder, and the listen addresses with their network adapter and their external address as far as it is known. If files are transferred with other peers, a line has their count and their speed. If a proxy is set, a line has its address.
 
 The command `net` lists the listen addresses with the addresses that multicast and broadcast are sent to, and the network adapters of the operating system with their IP addresses.
 

@@ -124,7 +124,7 @@ func TestTextExternal(t *testing.T) {
 func TestTextTransfersSummary(t *testing.T) {
 	const MB = 1 << 20
 
-	if text := textTransfersSummary(nil); text != "none" {
+	if text := textTransfersSummary(nil); text != "" {
 		t.Errorf("no transfers: %q", text)
 	}
 
@@ -205,7 +205,7 @@ func TestTextStatus(t *testing.T) {
 		t.Errorf("listen addresses with multicast:\n%s\nexpected:\n%s", text, expected)
 	}
 
-	// A client without a peer, a transfer, a proxy and a network.
+	// A client without a peer, a transfer, a proxy and a network: the transfers and the proxy have no line.
 	expected = "" +
 		"Peernet Cmd  \n" +
 		"\n" +
@@ -213,9 +213,7 @@ func TestTextStatus(t *testing.T) {
 		"Running     0.0s\n" +
 		"Peers       none\n" +
 		"Blockchain  version 0, height 0\n" +
-		"Transfers   none\n" +
 		"Downloads   \n" +
-		"Proxy       none\n" +
 		"\n" +
 		"Listen      no network\n" +
 		"\n" +
@@ -224,6 +222,13 @@ func TestTextStatus(t *testing.T) {
 	if text := c.textStatus(&statusData{}); text != expected {
 		t.Errorf("status of a client without anything:\n%s\nexpected:\n%s", text, expected)
 	}
+
+	// A transfer without a proxy, and a proxy without a transfer: each line is printed on its own.
+	lines := strings.Split(c.textStatus(&statusData{transfers: status.transfers}), "\n")
+	testLines(t, "status with a transfer", lines[5:9], []string{"Blockchain  version 0, height 0", "Transfers   1 file from other peers at 2.3 MB/s", "Downloads   ", ""})
+
+	lines = strings.Split(c.textStatus(&statusData{proxy: "[2001:db8::1]:1080"}), "\n")
+	testLines(t, "status with a proxy", lines[5:9], []string{"Blockchain  version 0, height 0", "Downloads   ", "Proxy       [2001:db8::1]:1080", ""})
 
 	// A console with colour and Unicode characters.
 	c, _ = testConsoleStyle(consoleStyle{colour: true, glyphs: true})

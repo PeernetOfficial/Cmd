@@ -203,7 +203,7 @@ func fileTransfers(rows []transferRow) (transfers []fileTransfer) {
 }
 
 // textTransfersSummary returns the transfers that run in one line: the count of files that are received from other peers and of those that are sent to other peers,
-// each with the speed of its transfers together. The speed of a transfer is the one since its start.
+// each with the speed of its transfers together. The speed of a transfer is the one since its start. The text is empty if no transfer runs.
 func textTransfersSummary(transfers []fileTransfer) string {
 	var texts []string
 
@@ -238,10 +238,6 @@ func textTransfersSummary(transfers []fileTransfer) string {
 		texts = append(texts, text+" at "+textSize(uint64(rate))+"/s")
 	}
 
-	if len(texts) == 0 {
-		return "none"
-	}
-
 	return strings.Join(texts, ", ")
 }
 
@@ -260,20 +256,21 @@ type statusData struct {
 }
 
 // textStatus returns the text of the command status: the state of the client on one screen.
+// The transfers have a line if one runs, and the proxy has one if one is set.
 func (c *console) textStatus(status *statusData) (text string) {
-	proxy := status.proxy
-	if proxy == "" {
-		proxy = "none"
-	}
-
 	text = fmt.Sprintf("%s  %s\n\n", appName, status.version)
 	text += fmt.Sprintf("Peer ID     %s\n", status.peerID)
 	text += fmt.Sprintf("Running     %s\n", textDuration(status.running))
 	text += fmt.Sprintf("Peers       %s\n", c.textPeerCounts(status.peers))
 	text += fmt.Sprintf("Blockchain  version %d, height %d\n", status.blockchainVersion, status.blockchainHeight)
-	text += fmt.Sprintf("Transfers   %s\n", textTransfersSummary(status.transfers))
+	if transfers := textTransfersSummary(status.transfers); transfers != "" {
+		text += fmt.Sprintf("Transfers   %s\n", transfers)
+	}
 	text += fmt.Sprintf("Downloads   %s\n", status.downloads)
-	text += fmt.Sprintf("Proxy       %s\n\n", proxy)
+	if status.proxy != "" {
+		text += fmt.Sprintf("Proxy       %s\n", status.proxy)
+	}
+	text += "\n"
 
 	if len(status.listen) == 0 {
 		text += "Listen      no network\n\n"
