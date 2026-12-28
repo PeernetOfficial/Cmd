@@ -174,7 +174,7 @@ func TestTextStatus(t *testing.T) {
 	}
 
 	expected := "" +
-		"Peernet Cmd  Alpha 11/2026-12-10\n" +
+		appName + "  Alpha 11/2026-12-10\n" +
 		"\n" +
 		"Peer ID     af3602638473c1b41615e05b1abb9a7c0df4d3ac72e3c375d24d3cb6e3d76eaf\n" +
 		"Running     2h 14m\n" +
@@ -207,7 +207,7 @@ func TestTextStatus(t *testing.T) {
 
 	// A client without a peer, a transfer, a proxy and a network: the transfers and the proxy have no line.
 	expected = "" +
-		"Peernet Cmd  \n" +
+		appName + "  \n" +
 		"\n" +
 		"Peer ID     \n" +
 		"Running     0.0s\n" +
