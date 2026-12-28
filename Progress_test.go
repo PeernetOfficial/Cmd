@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -99,6 +100,31 @@ func TestTextDuration(t *testing.T) {
 	for _, test := range tests {
 		if took, left := textDuration(test.duration), textLeft(test.duration); took != test.took || left != test.left {
 			t.Errorf("%s: %q and %q, expected %q and %q", test.duration, took, left, test.took, test.left)
+		}
+	}
+}
+
+// TestTextLeftOf tests the text of a time left that is computed: it is empty for a time of 1000 hours or more, and for one that is no number.
+func TestTextLeftOf(t *testing.T) {
+	tests := []struct {
+		nanoseconds float64
+		expected    string
+	}{
+		{0, "0s left"},
+		{1, "1s left"},
+		{float64(90 * time.Second), "2m left"},
+		{float64(1000*time.Hour - time.Second), "1000h 0m left"},
+		{float64(1000*time.Hour - time.Minute), "999h 59m left"},
+		{float64(1000 * time.Hour), ""},
+		{1e19, ""},
+		{1e300, ""},
+		{math.Inf(1), ""},
+		{math.NaN(), ""},
+	}
+
+	for _, test := range tests {
+		if text := textLeftOf(test.nanoseconds); text != test.expected {
+			t.Errorf("%v nanoseconds: %q, expected %q", test.nanoseconds, text, test.expected)
 		}
 	}
 }
@@ -280,6 +306,11 @@ func TestProgressLines(t *testing.T) {
 	if lines = testProgress(t, "upload", 0, 59500*time.Millisecond, func(elapsed time.Duration) (uint64, int) { return 0, -1 }); len(lines) != 0 {
 		t.Errorf("transfer of a file without data: %q", lines)
 	}
+
+	// A time left of 1000 hours or more is not printed: 1 EB at 1 byte per second.
+	lines = testProgress(t, "download", 1<<60, 61500*time.Millisecond, func(elapsed time.Duration) (uint64, int) { return uint64(elapsed / time.Second), 1 })
+
+	testLines(t, "download that takes years", lines, []string{testProgressLine("download", 0, "--------------------", "60 B of 1.0 EB", "1 B/s", "1 peer", "")})
 
 	// What is done falls: the speed is 0.
 	lines = testProgress(t, "download", 1000, 61500*time.Millisecond, func(elapsed time.Duration) (uint64, int) {

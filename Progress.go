@@ -77,6 +77,19 @@ func textLeft(duration time.Duration) string {
 	}
 }
 
+// leftMax is the time left from which on none is printed.
+const leftMax = 1000 * time.Hour
+
+// textLeftOf returns a time left of the count of nanoseconds as text, see textLeft. It is empty for a time of leftMax or more, and for one that is no number:
+// such a time says nothing, and it does not fit a time.Duration from 292 years on.
+func textLeftOf(nanoseconds float64) string {
+	if !(nanoseconds < float64(leftMax)) {
+		return ""
+	}
+
+	return textLeft(time.Duration(nanoseconds))
+}
+
 // textPeers returns a count of peers as text.
 func textPeers(count int) string {
 	if count == 1 {
@@ -139,7 +152,7 @@ func progressLines[T any](c *console, command, name string, size uint64, state f
 				textPeer = textPeers(peers)
 
 				if added > 0 && done < size {
-					left = textLeft(time.Duration(float64(size-done) / float64(added) * float64(elapsed)))
+					left = textLeftOf(float64(size-done) / float64(added) * float64(elapsed))
 				}
 			}
 
