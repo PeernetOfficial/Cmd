@@ -155,8 +155,9 @@ func TestTextHelp(t *testing.T) {
 	}
 }
 
-// TestTerminalWriter tests the output of a console with a prompt: output that is written while the prompt stands replaces its line, and the prompt is printed again once that output has ended its line.
-// Output after a line of input was entered is written as it is.
+// TestTerminalWriter tests the output of a console with a prompt. The prompt after output has an empty line above it.
+// Output that is written while the prompt stands replaces its line, and the empty line and the prompt are printed again once that output has ended its line.
+// Further output at the prompt starts on that empty line. Output after a line of input was entered is written as it is.
 func TestTerminalWriter(t *testing.T) {
 	var output bytes.Buffer
 	terminal := &terminalWriter{writer: &output, prompt: "> "}
@@ -179,35 +180,81 @@ func TestTerminalWriter(t *testing.T) {
 		}
 	}
 
-	step("output before the first prompt", "start\n", write("start\n"))
-	step("prompt", "> ", terminal.promptShow)
+	// The sequences at the prompt: the line of the prompt is cleared, and with an empty line that was added above it the cursor moves up to it.
+	const replace, replaceUp = "\r\x1b[K", "\r\x1b[K\x1b[A"
+
+	step("prompt without output before it", "> ", terminal.promptShow)
+	terminal.entered()
+
+	step("output before the prompt", "start\n", write("start\n"))
+	step("prompt", "\n> ", terminal.promptShow)
 	step("prompt again", "", terminal.promptShow)
-	step("line at the prompt", "\r\x1b[Kline 1\n> ", write("line 1\n"))
-	step("second line at the prompt", "\r\x1b[Kline 2\nline 3\n> ", write("line 2\nline 3\n"))
-	step("part of a line at the prompt", "\r\x1b[Kpart", write("part"))
+	step("empty write at the prompt", "", write(""))
+
+	// The empty line above the prompt is the end of the output of the command: output at the prompt starts below it. Further output starts on the empty line that was added.
+	step("line at the prompt", replace+"line 1\n\n> ", write("line 1\n"))
+	step("lines at the prompt", replaceUp+"line 2\nline 3\n\n> ", write("line 2\nline 3\n"))
+	step("part of a line at the prompt", replaceUp+"part", write("part"))
 	step("further part", " more", write(" more"))
 	step("prompt while a line is open", "> ", terminal.promptShow)
-	step("line after it", "\r\x1b[Kline 4\n> ", write("line 4\n"))
-	step("part of a line at the prompt", "\r\x1b[Kpart", write("part"))
-	step("end of the line", " end\n> ", write(" end\n"))
-	step("line and part of a line at the prompt", "\r\x1b[Kline 5\npart", write("line 5\npart"))
+	step("line after it", replace+"line 4\n\n> ", write("line 4\n"))
+	step("part of a line at the prompt", replaceUp+"part", write("part"))
+	step("end of the line", " end\n\n> ", write(" end\n"))
+	step("line and part of a line at the prompt", replaceUp+"line 5\npart", write("line 5\npart"))
 	step("line and part of a line", " end\nline 6\npart", write(" end\nline 6\npart"))
-	step("end of the line", " end\n> ", write(" end\n"))
+	step("end of the line", " end\n\n> ", write(" end\n"))
+
+	// Output at the prompt that ends with an empty line: none is added, and further output starts below it.
+	step("lines at the prompt, the last one empty", replaceUp+"line 7\n\n> ", write("line 7\n\n"))
+	step("line after them", replace+"line 8\n\n> ", write("line 8\n"))
+	step("empty line at the prompt", replaceUp+"\n> ", write("\n"))
+	step("line after it", replace+"line 9\n\n> ", write("line 9\n"))
+	step("line at the prompt", replaceUp+"line 10\n\n> ", write("line 10\n"))
+	step("empty line after it, as a write of its own", replaceUp+"\n> ", write("\n"))
+	step("line after it", replace+"line 10b\n\n> ", write("line 10b\n"))
 
 	terminal.entered()
 	step("output of a command", "Usage: status\n", write("Usage: status\n"))
 	step("part of a line of a command", "part", write("part"))
 	step("more output of a command", " end\nline\n", write(" end\nline\n"))
-	step("prompt after the command", "> ", terminal.promptShow)
-	step("line at the prompt", "\r\x1b[Kline 5\n> ", write("line 5\n"))
+	step("empty write", "", write(""))
+	step("prompt after the command", "\n> ", terminal.promptShow)
+	step("line at the prompt", replace+"line 11\n\n> ", write("line 11\n"))
+	step("line after it", replaceUp+"line 12\n\n> ", write("line 12\n"))
+
+	// A line of input without output: the prompt stands below it, and output at the prompt replaces it.
+	terminal.entered()
+	step("no output of a command, prompt", "> ", terminal.promptShow)
+	step("line at the prompt", replace+"line 13\n\n> ", write("line 13\n"))
 
 	terminal.entered()
 	step("no output of a command, prompt", "> ", terminal.promptShow)
 
-	step("part of a line at the prompt", "\r\x1b[Kpart", write("part"))
+	step("part of a line at the prompt", replace+"part", write("part"))
 	terminal.entered()
 	step("its end after a line was entered", " end\n", write(" end\n"))
-	step("empty write", "", write(""))
+	step("prompt", "\n> ", terminal.promptShow)
+
+	// Output of a command that ends with an empty line, in one write and in two: the prompt stands below it.
+	terminal.entered()
+	step("output with an empty line at its end", "table\n\n", write("table\n\n"))
+	step("prompt", "> ", terminal.promptShow)
+	step("line at the prompt", replace+"line 14\n\n> ", write("line 14\n"))
+
+	terminal.entered()
+	step("output", "table\n", write("table\n"))
+	step("empty line", "\n", write("\n"))
+	step("prompt", "> ", terminal.promptShow)
+
+	// The output before a line of input does not count for the one after it.
+	terminal.entered()
+	step("output of one empty line", "\n", write("\n"))
+	step("prompt", "\n> ", terminal.promptShow)
+
+	terminal.entered()
+	step("output of one character", "x", write("x"))
+	step("end of its line", "\n", write("\n"))
+	step("prompt", "\n> ", terminal.promptShow)
 }
 
 // testConsoleLoop runs the console with the style on the lines of input and returns its output: the text of each step. A step is the output up to the point where the console waits for input.
@@ -243,12 +290,13 @@ func TestConsoleLoop(t *testing.T) {
 		t.Errorf("console without a prompt: %q, expected %q", text, expected)
 	}
 
-	expected := "> Unknown command 'frobnicate'. help lists the commands.\n> > Usage: status\n> \r\x1b[KDownload ended.\n> "
+	// The prompt after the output of a command has an empty line above it, and the one after a line without a command has none.
+	expected := "> Unknown command 'frobnicate'. help lists the commands.\n\n> > Usage: status\n\n> \r\x1b[KDownload ended.\n\n> "
 	if text := testConsoleLoop(t, consoleStyle{prompt: true}, input, "Download ended.\n"); text != expected {
 		t.Errorf("console with a prompt: %q, expected %q", text, expected)
 	}
 
-	expected = "\x1b[36m>\x1b[0m \x1b[31mUnknown command\x1b[0m 'frobnicate'. help lists the commands.\n\x1b[36m>\x1b[0m \r\x1b[KDownload ended.\n\x1b[36m>\x1b[0m "
+	expected = "\x1b[36m>\x1b[0m \x1b[31mUnknown command\x1b[0m 'frobnicate'. help lists the commands.\n\n\x1b[36m>\x1b[0m \r\x1b[KDownload ended.\n\n\x1b[36m>\x1b[0m "
 	if text := testConsoleLoop(t, consoleStyle{prompt: true, colour: true}, "frobnicate\n", "Download ended.\n"); text != expected {
 		t.Errorf("console with a prompt and colour: %q, expected %q", text, expected)
 	}

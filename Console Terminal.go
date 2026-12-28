@@ -100,13 +100,18 @@ func textPadLeft(text string, width int) string {
 const promptText = "> "
 
 // terminalWriter writes the output of a console to a terminal on which a prompt stands in front of the input.
-// Output that is written while the prompt stands replaces the line of the prompt, and the prompt is printed again below it.
+// The prompt that follows output has an empty line above it: the one that the output ends with, or one that is added.
+// Output that is written while the prompt stands replaces the line of the prompt, and the empty line and the prompt are printed again below it.
+// Further output at the prompt continues that output: it starts on the empty line.
 type terminalWriter struct {
 	writer io.Writer
 	prompt string // The prompt as it is printed.
 
 	sync.Mutex
-	state int // Where the prompt is, see the prompt states.
+	state   int    // Where the prompt is, see the prompt states.
+	written bool   // Whether output was written since the last line of input was entered.
+	end     string // The last two bytes of the output since the last line of input was entered.
+	gap     bool   // Whether the line above the prompt is an empty line that was added after output at the prompt. Further output at the prompt starts on it.
 }
 
 // The prompt states of a terminal.
@@ -118,20 +123,36 @@ const (
 
 // Write writes the output. The count that it returns is the one of the data.
 func (terminal *terminalWriter) Write(data []byte) (n int, err error) {
+	if len(data) == 0 {
+		return 0, nil
+	}
+
 	terminal.Lock()
 	defer terminal.Unlock()
 
 	text := string(data)
 	ended := strings.HasSuffix(text, "\n")
 
-	if terminal.state == promptShown {
-		// Carriage return and Erase in Line: the line of the prompt is cleared.
+	terminal.written = true
+	terminal.end += text
+	terminal.end = terminal.end[max(len(terminal.end)-2, 0):]
+
+	switch {
+	case terminal.state == promptShown && terminal.gap:
+		// Carriage return and Erase in Line: the line of the prompt is cleared. Cursor Up: the output starts on the empty line above it.
+		text = "\r\x1b[K\x1b[A" + text
+		terminal.state = promptReplaced
+
+	case terminal.state == promptShown:
 		text = "\r\x1b[K" + text
 		terminal.state = promptReplaced
 	}
 
 	if terminal.state == promptReplaced && ended {
-		text += terminal.prompt
+		var below string
+		below, terminal.gap = terminal.promptBelow()
+
+		text += below
 		terminal.state = promptShown
 	}
 
@@ -140,15 +161,31 @@ func (terminal *terminalWriter) Write(data []byte) (n int, err error) {
 	return len(data), err
 }
 
-// promptShow prints the prompt: the console waits for a line of input.
+// promptBelow returns the prompt as it is printed below output that has ended its line, with an empty line above it. added is whether the empty line is added: the output has none at its end.
+func (terminal *terminalWriter) promptBelow() (text string, added bool) {
+	if terminal.end == "\n\n" {
+		return terminal.prompt, false
+	}
+
+	return "\n" + terminal.prompt, true
+}
+
+// promptShow prints the prompt: the console waits for a line of input. After the output of a command it has an empty line above it.
 func (terminal *terminalWriter) promptShow() {
 	terminal.Lock()
 	defer terminal.Unlock()
 
-	if terminal.state != promptShown {
-		io.WriteString(terminal.writer, terminal.prompt)
-		terminal.state = promptShown
+	if terminal.state == promptShown {
+		return
 	}
+
+	text := terminal.prompt
+	if terminal.state == promptNone && terminal.written {
+		text, _ = terminal.promptBelow()
+	}
+
+	io.WriteString(terminal.writer, text)
+	terminal.state, terminal.gap = promptShown, false
 }
 
 // entered is called when a line of input was entered: the terminal has moved the cursor to the start of the next line, which has no prompt.
@@ -156,5 +193,5 @@ func (terminal *terminalWriter) entered() {
 	terminal.Lock()
 	defer terminal.Unlock()
 
-	terminal.state = promptNone
+	terminal.state, terminal.written, terminal.end = promptNone, false, ""
 }
