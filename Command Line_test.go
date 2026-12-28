@@ -14,7 +14,6 @@ import (
 	"testing"
 
 	"github.com/PeernetOfficial/core"
-	"github.com/PeernetOfficial/core/protocol"
 )
 
 // TestProxyAddress checks the text that the command status prints for the setting Proxy: the host and port of the proxy, without the username and password.
@@ -291,41 +290,5 @@ func TestPeerArgument(t *testing.T) {
 	}
 	if publicKey, valid := c.peerArgument("ab", nil); valid || publicKey != nil || output.String() != "No peer of the peer list has a Peer ID that starts with 'ab'.\n" {
 		t.Errorf("no peers: public key %x valid %t message %q", []byte(publicKey), valid, output.String())
-	}
-}
-
-// TestTextListening tests the text of what the client listens on: its UDP ports, each one once and in ascending order, and the IP versions.
-func TestTextListening(t *testing.T) {
-	const ipv4, ipv6 = byte(1 << protocol.FeatureIPv4Listen), byte(1 << protocol.FeatureIPv6Listen)
-
-	tests := []struct {
-		ports    []int
-		features byte
-		expected string
-	}{
-		{nil, 0, "no network"},
-		{nil, ipv4 | ipv6, "no network"},
-		{[]int{112}, ipv4, "UDP port 112, IPv4"},
-		{[]int{112}, ipv6, "UDP port 112, IPv6"},
-		{[]int{112, 112, 112, 112}, ipv4 | ipv6, "UDP port 112, IPv4 and IPv6"},
-		{[]int{5000, 112, 5000, 112, 80}, ipv4 | ipv6, "UDP ports 80, 112, 5000, IPv4 and IPv6"},
-		{[]int{40000, 112}, ipv4 | ipv6 | 1<<protocol.FeatureRelayFile, "UDP ports 112, 40000, IPv4 and IPv6"},
-		{[]int{112}, 0, "UDP port 112"},
-	}
-
-	for _, test := range tests {
-		ports := append([]int(nil), test.ports...)
-
-		if text := textListening(test.ports, test.features); text != test.expected {
-			t.Errorf("ports %v features %d: %q, expected %q", test.ports, test.features, text, test.expected)
-		}
-
-		// The ports of the caller stay as they are.
-		for n := range ports {
-			if ports[n] != test.ports[n] {
-				t.Errorf("ports %v: changed to %v", ports, test.ports)
-				break
-			}
-		}
 	}
 }

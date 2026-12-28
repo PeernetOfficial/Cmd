@@ -15,12 +15,10 @@ import (
 	"io"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/PeernetOfficial/core"
-	"github.com/PeernetOfficial/core/protocol"
 )
 
 // console is one console of the client: the terminal that the client was started in, or one connection to /console of the web API.
@@ -237,49 +235,6 @@ func (c *console) peerArgument(argument string, peers []*core.PeerInfo) (publicK
 	return nil, false
 }
 
-// textListening returns what the client listens on as text: the UDP ports of its listen addresses, and the IP versions that it listens on.
-func textListening(ports []int, featureSupport byte) (text string) {
-	if len(ports) == 0 {
-		return "no network"
-	}
-
-	ports = slices.Compact(slices.Sorted(slices.Values(ports)))
-
-	text = "UDP port "
-	if len(ports) > 1 {
-		text = "UDP ports "
-	}
-	for n, port := range ports {
-		if n > 0 {
-			text += ", "
-		}
-		text += strconv.Itoa(port)
-	}
-
-	ipv4, ipv6 := featureSupport&(1<<protocol.FeatureIPv4Listen) > 0, featureSupport&(1<<protocol.FeatureIPv6Listen) > 0
-
-	switch {
-	case ipv4 && ipv6:
-		text += ", IPv4 and IPv6"
-	case ipv4:
-		text += ", IPv4"
-	case ipv6:
-		text += ", IPv6"
-	}
-
-	return text
-}
-
-// listenPorts returns the UDP ports of the listen addresses of the client.
-func listenPorts(backend *core.Backend) (ports []int) {
-	for _, network := range append(backend.GetNetworks(4), backend.GetNetworks(6)...) {
-		address, _, _, _, _ := network.GetListen()
-		ports = append(ports, address.Port)
-	}
-
-	return ports
-}
-
 // downloadFolderPath returns the path of the download folder as the console prints it: the absolute path.
 func downloadFolderPath(folder string) string {
 	if path, err := filepath.Abs(folder); err == nil {
@@ -289,29 +244,11 @@ func downloadFolderPath(folder string) string {
 	return folder
 }
 
-// start prints the text at the start of a console: the version of the client, its Peer ID, what it listens on, its download folder, the first commands, and the peers if there are any.
+// start prints the text at the start of a console: the version of the client, its Peer ID, its download folder and the first commands.
 func (c *console) start() {
 	text := fmt.Sprintf("%s  %s\n", appName, core.Version)
 	text += fmt.Sprintf("Peer ID    %s\n", hex.EncodeToString(c.backend.SelfPublicKey()))
-	text += fmt.Sprintf("Listening  %s\n", textListening(listenPorts(c.backend), c.backend.FeatureSupport()))
 	text += fmt.Sprintf("Downloads  %s\n\n", downloadFolderPath(config.DownloadFolder))
-	text += helpStart + "\n"
 
-	if count := c.backend.PeerlistCount(); count == 1 {
-		text += c.colour(colourGreen, "Connected") + " to 1 peer.\n"
-	} else if count > 1 {
-		text += fmt.Sprintf("%s to %d peers.\n", c.colour(colourGreen, "Connected"), count)
-	}
-
-	fmt.Fprint(c.output, text)
-}
-
-// connected is done once the line about the first peer is printed, see filterNewPeer.
-var connected sync.Once
-
-// filterNewPeer prints a line when the first peer is added to the peer list: the client is connected to the network. It is printed once, to every console.
-func filterNewPeer(peer *core.PeerInfo, connection *core.Connection) {
-	connected.Do(func() {
-		fmt.Fprintf(peer.Backend.Stdout, "Connected to the first peer.\n")
-	})
+	fmt.Fprint(c.output, text+helpStart+"\n")
 }

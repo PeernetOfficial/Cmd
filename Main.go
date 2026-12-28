@@ -39,7 +39,6 @@ func main() {
 	userAgent := appName + "/" + core.Version
 
 	filters := &core.Filters{
-		NewPeer:                filterNewPeer,
 		DHTSearchStatus:        filterSearchStatus,
 		IncomingRequest:        filterIncomingRequest,
 		MessageIn:              filterMessageIn,

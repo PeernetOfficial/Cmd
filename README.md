@@ -36,13 +36,12 @@ signtool sign /a /fd SHA256 Cmd.exe
 
 ## Use
 
-Start it. The console prints the version of the client, its Peer ID, what it listens on, the download folder and the first commands:
+Start it. The console prints the version of the client, its Peer ID, the download folder and the first commands:
 
 ```
 C:\Peernet\Cmd>Cmd
 Peernet Cmd  [VERSION]
 Peer ID    [PEER ID]
-Listening  UDP port 112, IPv4 and IPv6
 Downloads  C:\Peernet\Cmd\Downloads
 
   upload <path>         Share a file
@@ -51,8 +50,6 @@ Downloads  C:\Peernet\Cmd\Downloads
 
   status                State of the client: peers, transfers, addresses
   help                  All commands
-
-Connected to the first peer.
 ```
 
 A command is entered in one line, with its arguments after it. The command `help` lists every command in three groups: the commands for files, the commands for the network (`status`, `peers`, `peer`, `net`, `chat`) and the debug commands, which start with `debug`.
