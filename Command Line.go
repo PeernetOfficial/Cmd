@@ -106,6 +106,9 @@ func (c *console) command(line string) {
 	case "peers":
 		c.peers()
 
+	case "peer":
+		c.peer(argument)
+
 	case "chat":
 		peerA, text, _ := strings.Cut(argument, " ")
 		if text = strings.TrimSpace(text); text == "" {
@@ -157,7 +160,7 @@ func (c *console) command(line string) {
 			break
 		}
 
-		debugCmdConnect(backend, publicKey, output)
+		debugCmdConnect(c, publicKey)
 
 	case "debug find blockchain":
 		publicKey, valid := c.peerArgument(argument, backend.PeerlistGet())
@@ -346,25 +349,6 @@ func (c *console) command(line string) {
 	}
 }
 
-// peers prints the peers of the peer list, each with its connections.
-func (c *console) peers() {
-	for _, peer := range GetPeerlistSorted(c.backend) {
-		info := ""
-		if peer.IsRootPeer {
-			info = " [root peer]"
-		}
-		if peer.IsBehindNAT() {
-			info += " [NAT]"
-		}
-		if !peer.IsActive() {
-			info += " [passive]"
-		}
-		userAgent := strings.ToValidUTF8(peer.UserAgent, "?")
-
-		fmt.Fprintf(c.output, "* Peer ID %s%s\n  User Agent: %s\n  Blockchain: version %d, height %d\n\n%s\n  Packets sent:      %d\n  Packets received:  %d\n\n", hex.EncodeToString(peer.PublicKey), info, userAgent, peer.BlockchainVersion, peer.BlockchainHeight, textPeerConnections(peer), peer.StatsPacketSent, peer.StatsPacketReceived)
-	}
-}
-
 // transfers prints the transfers of files and of blocks with other peers.
 func (c *console) transfers() {
 	var textF, textB string
@@ -478,88 +462,6 @@ func NetworkListOutput() (text string) {
 }
 
 const dateFormat = "2006-01-02 15:04:05"
-
-func textPeerConnections(peer *core.PeerInfo) (text string) {
-	connectionsActive := peer.GetConnections(true)
-	connectionsInactive := peer.GetConnections(false)
-
-	mapConnectionsA := make(map[string][]*core.Connection)
-	mapConnectionsI := make(map[string][]*core.Connection)
-	var listAdapters []string
-
-	// for better human readability, sort all connections based on the network name
-	for _, c := range connectionsActive {
-		adapterName := c.Network.GetAdapterName()
-
-		list, ok := mapConnectionsA[adapterName]
-		if ok {
-			mapConnectionsA[adapterName] = append(list, c)
-		} else {
-			mapConnectionsA[adapterName] = []*core.Connection{c}
-			listAdapters = append(listAdapters, adapterName)
-		}
-	}
-
-	for _, c := range connectionsInactive {
-		adapterName := c.Network.GetAdapterName()
-
-		_, ok1 := mapConnectionsA[adapterName]
-		if !ok1 {
-			if _, ok2 := mapConnectionsI[adapterName]; !ok2 {
-				listAdapters = append(listAdapters, adapterName)
-			}
-		}
-
-		list, ok := mapConnectionsI[adapterName]
-		if ok {
-			mapConnectionsI[adapterName] = append(list, c)
-		} else {
-			mapConnectionsI[adapterName] = []*core.Connection{c}
-		}
-	}
-
-	sort.Strings(listAdapters)
-
-	text += "  Status     Local                                               ->  Remote                                              Last Packet In       Last Packet Out      RTT     Ports I/E  \n"
-
-	for _, adapterName := range listAdapters {
-		text += "  -- adapter '" + adapterName + "' --\n"
-
-		list, _ := mapConnectionsA[adapterName]
-		for _, c := range list {
-			listenAddress, _, _, _, _ := c.Network.GetListen()
-			rttA := "N/A"
-			if c.RoundTripTime > 0 {
-				rttA = c.RoundTripTime.Round(time.Millisecond).String()
-			}
-
-			portEA := strconv.Itoa(int(c.PortInternal))
-			if c.PortExternal > 0 {
-				portEA += " / " + strconv.Itoa(int(c.PortExternal))
-			}
-
-			text += fmt.Sprintf("  %-9s  %-50s  ->  %-50s  %-19s  %-19s  %-6s  %-9s  \n", connectionStatusToA(c.Status), listenAddress.String(), addressToA(c.Address), c.LastPacketIn.Format(dateFormat), c.LastPacketOut.Format(dateFormat), rttA, portEA)
-		}
-
-		list, _ = mapConnectionsI[adapterName]
-		for _, c := range list {
-			listenAddress, _, _, _, _ := c.Network.GetListen()
-			rttA := "N/A"
-			if c.RoundTripTime > 0 {
-				rttA = c.RoundTripTime.Round(time.Millisecond).String()
-			}
-
-			portEA := strconv.Itoa(int(c.PortInternal))
-			if c.PortExternal > 0 {
-				portEA += " / " + strconv.Itoa(int(c.PortExternal))
-			}
-
-			text += fmt.Sprintf("  %-9s  %-50s  ->  %-50s  %-19s  %-19s  %-6s  %-9s  \n", connectionStatusToA(c.Status), listenAddress.String(), addressToA(c.Address), c.LastPacketIn.Format(dateFormat), c.LastPacketOut.Format(dateFormat), rttA, portEA)
-		}
-	}
-
-	return text
-}
 
 // addressToA is UDPAddr.String without IPv6 zone
 func addressToA(a *net.UDPAddr) (result string) {

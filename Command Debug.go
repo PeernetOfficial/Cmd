@@ -20,7 +20,9 @@ import (
 )
 
 // debugCmdConnect connects to the peer
-func debugCmdConnect(backend *core.Backend, publicKey ed25519.PublicKey, output io.Writer) {
+func debugCmdConnect(c *console, publicKey ed25519.PublicKey) {
+	backend, output := c.backend, c.output
+
 	fmt.Fprintf(output, "---------------- Connect to peer %s ----------------\n", hex.EncodeToString(publicKey))
 	defer fmt.Fprintf(output, "---------------- done peer %s ----------------\n", hex.EncodeToString(publicKey))
 
@@ -47,7 +49,7 @@ func debugCmdConnect(backend *core.Backend, publicKey ed25519.PublicKey, output 
 	fmt.Fprintf(output, "* Peer details:\n")
 	fmt.Fprintf(output, "  Uncontacted:      %t\n", peer.IsVirtual())
 	fmt.Fprintf(output, "  Root peer:        %t\n", peer.IsRootPeer)
-	fmt.Fprintf(output, "  User Agent:       %s\n", peer.UserAgent)
+	fmt.Fprintf(output, "  User Agent:       %s\n", textPrintable(peer.UserAgent))
 
 	// virtual peer?
 	if peer.IsVirtual() {
@@ -55,7 +57,8 @@ func debugCmdConnect(backend *core.Backend, publicKey ed25519.PublicKey, output 
 		peer.Ping()
 	} else {
 		fmt.Fprintf(output, "* Connections:\n")
-		fmt.Fprintf(output, "%s", textPeerConnections(peer))
+		row := peerRowOf(peer, time.Now())
+		fmt.Fprint(output, c.textConnections(row.connections))
 	}
 
 	// ping via all connections TODO

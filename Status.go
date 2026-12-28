@@ -98,13 +98,18 @@ func peersCount(peers []*core.PeerInfo) (counts peerCounts) {
 	return counts
 }
 
-// textPeerCounts returns the counts of the peers as text.
+// textPeerKinds returns the counts of the peers of each kind as text.
+func (c *console) textPeerKinds(counts peerCounts) string {
+	return fmt.Sprintf("%d root, %d %s, %d %s, %d behind NAT", counts.root, counts.active, c.colour(colourGreen, "active"), counts.passive, c.colour(colourYellow, "passive"), counts.nat)
+}
+
+// textPeerCounts returns the count of the peers and the counts of each kind as text.
 func (c *console) textPeerCounts(counts peerCounts) string {
 	if counts.total == 0 {
 		return "none"
 	}
 
-	return fmt.Sprintf("%d: %d root, %d %s, %d %s, %d behind NAT", counts.total, counts.root, counts.active, c.colour(colourGreen, "active"), counts.passive, c.colour(colourYellow, "passive"), counts.nat)
+	return fmt.Sprintf("%d: %s", counts.total, c.textPeerKinds(counts))
 }
 
 // listenAddress is a listen address of the client: the network adapter that it is on, the addresses that it sends multicast and broadcast to,

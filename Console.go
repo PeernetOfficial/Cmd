@@ -58,6 +58,7 @@ var commands = map[string]string{
 
 	"status": "status",
 	"peers":  "peers",
+	"peer":   "peer <peer>",
 	"net":    "net",
 	"chat":   "chat <peer> <text>",
 
@@ -102,6 +103,7 @@ const helpAll = "" +
 	"Network\n" +
 	"  status                             State of the client: peers, blockchain, transfers, addresses\n" +
 	"  peers                              Peer list\n" +
+	"  peer <peer>                        One peer with its connections\n" +
 	"  net                                Listen addresses and network adapters\n" +
 	"  chat <peer> <text>                 Send a text to a peer\n" +
 	"\n" +

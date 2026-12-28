@@ -55,7 +55,7 @@ Downloads  C:\Peernet\Cmd\Downloads
 Connected to the first peer.
 ```
 
-A command is entered in one line, with its arguments after it. The command `help` lists every command in three groups: the commands for files, the commands for the network (`status`, `peers`, `net`, `chat`) and the debug commands, which start with `debug`.
+A command is entered in one line, with its arguments after it. The command `help` lists every command in three groups: the commands for files, the commands for the network (`status`, `peers`, `peer`, `net`, `chat`) and the debug commands, which start with `debug`.
 
 An argument `<peer>` is a Peer ID, or the first characters of one if they name exactly one peer of the peer list:
 
@@ -70,6 +70,26 @@ On a terminal the console prints a prompt in front of the input and uses colour 
 The command `status` prints the state of the client on one screen: its Peer ID, the time that it runs, the count of peers by kind, the version and the height of its blockchain, the files that are transferred with other peers and their speed, the download folder, the proxy, and the listen addresses with their network adapter and their external address as far as it is known.
 
 The command `net` lists the listen addresses with the addresses that multicast and broadcast are sent to, and the network adapters of the operating system with their IP addresses.
+
+### Peers
+
+The command `peers` prints the peer list with one line per peer: the short form of its Peer ID, its flags, the address of its active connection, the round-trip time, the time since its last packet, the packets sent to it and received from it, the version and the height of its blockchain, and its client.
+
+```
+4 peers: 2 root, 4 active, 0 passive, 1 behind NAT
+
+Peer ID     Flags  Address               RTT  Seen  Sent  Recv  Ver  Height  Client
+4a93e81d..  R      [IP]:112             85ms    8s     9    11    0       0  Peernet Root/Alpha 11/2026-12-10
+cfcc40cf..  N      [IP]:41665          358ms    8s     8    10    0       0  Peernet Cmd/Alpha 11/2026-12-10
+
+R root peer   N behind NAT   P passive
+```
+
+The command `peer` prints one peer with its full Peer ID and each of its connections: the status, the network adapter, the local and the remote address, the round-trip time, the time since the last packet in each direction, and the internal and external port that the peer reports.
+
+```
+peer 4a93
+```
 
 ### Upload
 
