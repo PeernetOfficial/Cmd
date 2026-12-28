@@ -345,78 +345,10 @@ func (c *console) command(line string) {
 		}
 
 	case "transfers":
-		c.transfers()
-	}
-}
+		c.transfers(false)
 
-// transfers prints the transfers of files and of blocks with other peers.
-func (c *console) transfers() {
-	var textF, textB string
-
-	for _, session := range c.backend.LiteSessions() {
-		if virtualConn, ok := session.Data.(*core.VirtualPacketConn); ok {
-			if fileStats, ok := virtualConn.Stats.(*core.FileTransferStats); ok {
-				var direction string
-				switch fileStats.Direction {
-				case core.DirectionIn:
-					direction = "In"
-				case core.DirectionOut:
-					direction = "Out"
-				case core.DirectionBi:
-					direction = "Bi"
-				}
-
-				textF += fmt.Sprintf("%-12s  %-12s  %-12s  %-3s  %-10d %-10d %-20d",
-					shortenText(session.ID.String(), 8), shortenText(hex.EncodeToString(virtualConn.Peer.PublicKey), 8), shortenText(hex.EncodeToString(fileStats.Hash), 8),
-					direction, fileStats.FileSize, fileStats.Offset, fileStats.Limit)
-
-				status := "Active"
-				if reason := virtualConn.GetTerminateReason(); reason > 0 {
-					status = "Terminated. " + translateTerminateReason(reason)
-				}
-
-				textF += fmt.Sprintf(" | %s %s\n", transferStatsText(virtualConn), status)
-			} else if blockStats, ok := virtualConn.Stats.(*core.BlockTransferStats); ok {
-				var direction, targetBlocks string
-				switch blockStats.Direction {
-				case core.DirectionIn:
-					direction = "In"
-				case core.DirectionOut:
-					direction = "Out"
-				case core.DirectionBi:
-					direction = "Bi"
-				}
-
-				for n, block := range blockStats.TargetBlocks {
-					if n > 0 {
-						targetBlocks += ", "
-					}
-					targetBlocks += fmt.Sprintf("%d-%d", block.Offset, block.Limit)
-				}
-
-				textB += fmt.Sprintf("%-12s  %-12s  %-12s  %-17s %-3s ",
-					shortenText(session.ID.String(), 8), shortenText(hex.EncodeToString(virtualConn.Peer.PublicKey), 8), shortenText(hex.EncodeToString(blockStats.BlockchainPublicKey), 8),
-					targetBlocks, direction)
-
-				status := "Active"
-				if reason := virtualConn.GetTerminateReason(); reason > 0 {
-					status = "Terminated. " + translateTerminateReason(reason)
-				}
-
-				textB += fmt.Sprintf(" | %s %s\n", transferStatsText(virtualConn), status)
-			}
-		}
-	}
-
-	if textF != "" {
-		fmt.Fprintf(c.output, "Lite ID       Peer          Hash          Way  File Size  Offset     Limit                | Data       Lost     ACK      Acknowledged RTT        Window     Speed          %%       Started              Status\n%s", textF)
-	}
-	if textB != "" {
-		fmt.Fprintf(c.output, "Lite ID       Peer          Blockchain    Target Blocks     Way  | Data       Lost     ACK      Acknowledged RTT        Window     Speed          %%       Started              Status\n%s", textB)
-	}
-
-	if textF == "" && textB == "" {
-		fmt.Fprintf(c.output, "No transfers.\n")
+	case "transfers all":
+		c.transfers(true)
 	}
 }
 
@@ -531,12 +463,4 @@ func readUserText(reader *bufio.Reader, terminateSignal <-chan struct{}) (text s
 
 		time.Sleep(timeRetryUserInput)
 	}
-}
-
-func shortenText(text string, maxLength uint64) string {
-	if uint64(len(text)) < maxLength {
-		return text
-	}
-
-	return text[:maxLength/2] + "..." + text[uint64(len(text))-maxLength/2:]
 }

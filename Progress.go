@@ -104,15 +104,20 @@ func (c *console) textCommand(command string) string {
 	return c.colour(colourCyan, textPad(command, len(progressIndent)-2))
 }
 
-// textProgress returns a line of a download or an upload: the command, the percent with a bar, what is done, the speed, and the name at the end, which has any length.
-// A line of a download that runs has the count of peers and the time that is left between them. The columns have the same place in every line.
+// textProgress returns a line of a download or an upload: the command and the columns of the progress, see textProgressColumns.
 func (c *console) textProgress(command string, percent float64, done, rate, peers, left, name string) string {
+	return c.textCommand(command) + "  " + c.textProgressColumns(percent, done, rate, peers, left, name)
+}
+
+// textProgressColumns returns the columns of a line of progress: the percent with a bar, what is done, the speed, and the name at the end, which has any length.
+// A line of a download that runs has the count of peers and the time that is left between them. The columns have the same place in every line.
+func (c *console) textProgressColumns(percent float64, done, rate, peers, left, name string) string {
 	columns := textPad(done, 18) + "  " + textPadLeft(rate, 10)
 	if peers != "" {
 		columns += "  " + textPad(peers, 8) + "  " + left
 	}
 
-	return fmt.Sprintf("%s  %3d%%  %s  %s  %s\n", c.textCommand(command), int(percent), c.textBar(percent, progressBarWidth), textPad(columns, 52), name)
+	return fmt.Sprintf("%3d%%  %s  %s  %s\n", int(percent), c.textBar(percent, progressBarWidth), textPad(columns, 52), name)
 }
 
 // progressDue returns whether a line of progress is printed: the percent has reached a further tenth below 100, or the time since the last line is progressQuiet.

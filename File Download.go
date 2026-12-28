@@ -64,6 +64,8 @@ func downloadRecord(c *console, file blockchain.BlockRecordFile, version, blockN
 		return
 	}
 
+	defer downloadAdd(file.Hash, name, file.Size)()
+
 	timeStart := time.Now()
 	storedStart := fileStored(backend.UserWarehouse, file.Hash)
 
@@ -94,6 +96,54 @@ func downloadRecord(c *console, file blockchain.BlockRecordFile, version, blockN
 	} else {
 		fmt.Fprint(c.output, c.textProgress("download", 100, textSize(file.Size)+" in "+textDuration(elapsed), textRate(stored-min(stored, storedStart), elapsed), "", "", name)+progressIndent+target+"\n")
 	}
+}
+
+// downloadRunning is a file that the command download downloads.
+type downloadRunning struct {
+	name  string // Name under which the file is written to the download folder.
+	size  uint64 // Size of the file.
+	count int    // Count of the downloads of the file that run. A second one of a file ends at once, see core.ErrFileDownloadRunning.
+}
+
+// downloadsRunning are the files that the command download downloads, by their hash. The command transfers lists them.
+var (
+	downloadsRunning = make(map[string]*downloadRunning)
+	downloadsMutex   sync.Mutex
+)
+
+// downloadAdd adds a download of the file to downloadsRunning. The function that it returns removes the download.
+func downloadAdd(hash []byte, name string, size uint64) (remove func()) {
+	downloadsMutex.Lock()
+	defer downloadsMutex.Unlock()
+
+	running := downloadsRunning[string(hash)]
+	if running == nil {
+		running = &downloadRunning{name: name, size: size}
+		downloadsRunning[string(hash)] = running
+	}
+	running.count++
+
+	return func() {
+		downloadsMutex.Lock()
+		defer downloadsMutex.Unlock()
+
+		if running.count--; running.count == 0 {
+			delete(downloadsRunning, string(hash))
+		}
+	}
+}
+
+// downloadsList returns the files that the command download downloads, by their hash.
+func downloadsList() (files map[string]downloadRunning) {
+	downloadsMutex.Lock()
+	defer downloadsMutex.Unlock()
+
+	files = make(map[string]downloadRunning)
+	for hash, running := range downloadsRunning {
+		files[hash] = *running
+	}
+
+	return files
 }
 
 // textDownloadStart returns the lines at the start of a download: the name and the size of the file, what the warehouse stores of it if a download before stored a part, and its hash.

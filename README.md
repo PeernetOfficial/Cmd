@@ -167,6 +167,25 @@ Once the file is whole, it is written to the download folder under the name of i
 
 A download that ended before the file was whole prints the percent at which it stopped and the reason. It continues with the fragments that are stored when the command is entered again.
 
+### Transfers
+
+The command `transfers` prints what is transferred with other peers now: the files that are downloaded, the files that are sent to other peers with a line for each transfer, and the transfers of blocks.
+
+```
+Downloads
+   22%  ####----------------  350 MB of 1.5 GB      4.0 MB/s  2 peers   5m left     Zebrafish handbook 2026 (scan).zip
+
+To other peers
+   61%  ############--------  179 KB of 293 KB       90 KB/s  to cfcc40cf..         Zebrafish handbook 2026.pdf
+
+Blocks
+  block 14 of blockchain 4a93e81d.., from 4a93e81d.., 1.2 KB
+```
+
+The speed of a line is the one of its transfers since they started. A file that is sent has its name if the blockchain of the user has a file record of it, or if it is downloaded at the same time; the short form of its hash stands in its place otherwise.
+
+The command `transfers all` lists each transfer in a line, also the transfers of hash trees and those that ended: its Lite ID, the peer, the file or the blockchain, the range of the data, what was transferred, the speed, the counters of packets, and the status. The peer that sends the data has the count of lost packets, the round-trip time and the congestion window, the peer that receives it has the count of acknowledgments.
+
 ## Deployment
 
 This is a quick start for running the client on a Linux device. The binary is cross-compiled on the development machine and copied to the device. It is a single file without dependencies.

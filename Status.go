@@ -191,13 +191,11 @@ type fileTransfer struct {
 	elapsed     time.Duration // Time since the transfer started.
 }
 
-// fileTransfers returns the transfers of file data that run.
-func fileTransfers(backend *core.Backend) (transfers []fileTransfer) {
-	for _, session := range backend.LiteSessions() {
-		if virtualConn, ok := session.Data.(*core.VirtualPacketConn); ok && virtualConn.GetTerminateReason() == 0 {
-			if stats, ok := virtualConn.Stats.(*core.FileTransferStats); ok && !stats.HashTree {
-				transfers = append(transfers, fileTransfer{hash: string(stats.Hash), out: stats.Direction == core.DirectionOut, transferred: virtualConn.BytesTransferred(), elapsed: time.Since(virtualConn.Started)})
-			}
+// fileTransfers returns the transfers of file data that run, of the transfers.
+func fileTransfers(rows []transferRow) (transfers []fileTransfer) {
+	for n := range rows {
+		if row := &rows[n]; row.running() && row.fileData() {
+			transfers = append(transfers, fileTransfer{hash: string(row.target), out: row.out, transferred: row.transferred, elapsed: row.elapsed})
 		}
 	}
 
@@ -298,7 +296,7 @@ func (c *console) status() {
 		peers:             peersCount(backend.PeerlistGet()),
 		blockchainVersion: version,
 		blockchainHeight:  height,
-		transfers:         fileTransfers(backend),
+		transfers:         fileTransfers(transferRows(backend, time.Now())),
 		downloads:         downloadFolderPath(config.DownloadFolder),
 		proxy:             proxyAddress(backend.Config.Proxy),
 		listen:            listenAddresses(backend),

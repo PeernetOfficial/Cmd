@@ -50,11 +50,12 @@ type console struct {
 
 // commands are the commands of the console, each with its arguments as the help prints them. A command that takes no argument is the text of its own name.
 var commands = map[string]string{
-	"upload":    "upload <path>",
-	"search":    "search <text>",
-	"download":  "download <n | URI>",
-	"info":      "info <n>",
-	"transfers": "transfers",
+	"upload":        "upload <path>",
+	"search":        "search <text>",
+	"download":      "download <n | URI>",
+	"info":          "info <n>",
+	"transfers":     "transfers",
+	"transfers all": "transfers all",
 
 	"status": "status",
 	"peers":  "peers",
@@ -98,7 +99,8 @@ const helpAll = "" +
 	"  search <text>                      Find files by name\n" +
 	"  download <n | URI>                 Download search result n, or the file of a peer:// URI\n" +
 	"  info <n>                           Search result n in full, with its peer:// URI\n" +
-	"  transfers                          Transfers with other peers\n" +
+	"  transfers                          Files that are transferred with other peers now\n" +
+	"  transfers all                      Each transfer with its packet counters\n" +
 	"\n" +
 	"Network\n" +
 	"  status                             State of the client: peers, blockchain, transfers, addresses\n" +
