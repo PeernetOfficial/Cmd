@@ -25,11 +25,13 @@ import (
 	"github.com/PeernetOfficial/core/webapi"
 )
 
-// userCommands runs a console: it prints the text of the start and executes each line of the input as a command, until the terminate signal is raised.
+// userCommands runs a console that prints plain text, see console.run.
 func userCommands(backend *core.Backend, input io.Reader, output io.Writer, terminateSignal chan struct{}) {
-	reader := bufio.NewReader(input)
-	c := &console{backend: backend, output: output, monitored: make(map[string]struct{})}
+	newConsole(backend, output, consoleStyle{}).run(input, terminateSignal)
+}
 
+// run runs the console: it prints the text of the start and executes the lines of the input, see loop.
+func (c *console) run(input io.Reader, terminateSignal chan struct{}) {
 	defer func() { // unmonitor hashes in case of terminate signal
 		for hash := range c.monitored {
 			hashMonitorControl([]byte(hash), 1, nil)
@@ -37,11 +39,25 @@ func userCommands(backend *core.Backend, input io.Reader, output io.Writer, term
 	}()
 
 	c.start()
+	c.loop(input, terminateSignal)
+}
+
+// loop executes each line of the input as a command, until the terminate signal is raised. A console with a prompt prints it while it waits for a line.
+func (c *console) loop(input io.Reader, terminateSignal chan struct{}) {
+	reader := bufio.NewReader(input)
 
 	for {
+		if c.terminal != nil {
+			c.terminal.promptShow()
+		}
+
 		line, _, terminate := readUserText(reader, terminateSignal)
 		if terminate {
 			return
+		}
+
+		if c.terminal != nil {
+			c.terminal.entered()
 		}
 
 		c.command(line)
@@ -57,7 +73,7 @@ func (c *console) command(line string) {
 		return
 
 	case command == "":
-		fmt.Fprintf(c.output, "Unknown command '%s'. help lists the commands.\n", argument)
+		fmt.Fprintf(c.output, "%s '%s'. help lists the commands.\n", c.colour(colourRed, "Unknown command"), argument)
 		return
 
 	case (commands[command] == command) != (argument == ""):
@@ -70,7 +86,7 @@ func (c *console) command(line string) {
 
 	switch command {
 	case "help", "?":
-		fmt.Fprint(output, helpAll)
+		fmt.Fprint(output, c.textHelp())
 
 	case "net":
 		fmt.Fprint(output, NetworkListOutput())
@@ -105,7 +121,7 @@ func (c *console) command(line string) {
 
 		peer := backend.PeerlistLookup(publicKey)
 		if peer == nil {
-			fmt.Fprintf(output, "The peer is not in the peer list.\n")
+			fmt.Fprintf(output, "%s\n", c.colour(colourRed, "The peer is not in the peer list."))
 			break
 		}
 

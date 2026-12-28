@@ -23,6 +23,7 @@ Rules for AI agents working in this repository.
 |---|---|
 | `Main.go` | Entry point: flags (`-webapi`, `-apikey`, `-watchpid`), config struct, `core.Init`, startup. Config file name is hard-coded to `Config.yaml`. |
 | `Console.go` | The console: its commands with their arguments, the texts of the start and of `help`, how a line of input is split into command and argument, how an argument names a peer. |
+| `Console Terminal.go`, `Console Terminal Windows.go`, `Console Terminal Unix.go` | The console on a terminal: whether the output is one, the prompt, colour, and the Unicode characters with their ASCII replacements. |
 | `Command Line.go` | The loop of the console and what each command does: `status`, `peers`, `net`, `chat`, `transfers`, the `debug` commands. |
 | `Command Debug.go` | Debug console commands (connect, watch, bucket refresh, probe transfer). |
 | `API.go` | Local web API on top of core's `webapi`: `/console` websocket and `/shutdown`. |
@@ -49,7 +50,7 @@ Exit codes are the `Exit*` constants from core; the table in README is kept in s
   ```
   Old `Peernet Foundation s.r.o.` / `Peernet s.r.o.` headers are updated when the file is touched for real work, not in a bulk sweep.
 - Line endings: commit files as they are. Never convert an existing file's line endings, never add a `.gitattributes`; a line-ending-only change is noise in the diff and is rejected. `gofmt -l` flags CRLF files — if `gofmt -l` also lists the HEAD version of the file, it is only the line endings, not a formatting error.
-- Console output is plain text, one fact per line, readable by a human and greppable; errors go to the output with the exit code from the table, never a bare panic.
+- Console output is lines of text, one fact per line, readable by a human and greppable; errors go to the output with the exit code from the table, never a bare panic. Colour and Unicode characters go through the style functions of the console (`colour`, `glyph`, `textBar`), which leave them out where the output is no terminal: a line never depends on them to be understood.
 - New dependencies need the owner's approval; keep the module small.
 
 ## Core version

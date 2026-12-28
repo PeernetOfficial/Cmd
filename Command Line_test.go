@@ -131,7 +131,7 @@ func TestCommandsHelp(t *testing.T) {
 func testConsole() (c *console, output *bytes.Buffer) {
 	output = &bytes.Buffer{}
 
-	return &console{output: output, monitored: make(map[string]struct{})}, output
+	return newConsole(nil, output, consoleStyle{}), output
 }
 
 // TestConsoleCommandInput tests the lines that the console answers before it executes a command: a line without a command, a command that lacks its argument, and one that takes none and got one.

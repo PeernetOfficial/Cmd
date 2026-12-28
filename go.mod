@@ -5,6 +5,7 @@ go 1.27.0
 require (
 	github.com/PeernetOfficial/core v0.0.0-20261227225735-a6b008c34b32
 	github.com/gorilla/websocket v1.5.3
+	golang.org/x/sys v0.50.0
 )
 
 require (
@@ -16,7 +17,6 @@ require (
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	lukechampine.com/blake3 v1.5.3 // indirect

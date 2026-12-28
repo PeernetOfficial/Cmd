@@ -27,6 +27,10 @@ import (
 type console struct {
 	backend *core.Backend
 	output  io.Writer
+	style   consoleStyle
+
+	// terminal is the output of a console with a prompt, nil for a console without one.
+	terminal *terminalWriter
 
 	// monitored are the hashes that the console watches, see the commands debug watch. They are unwatched when the console ends.
 	monitored map[string]struct{}
@@ -108,6 +112,30 @@ const helpAll = "" +
 	"\n" +
 	"<peer> and [chain] are a Peer ID, or its first characters if they name one peer of the peer list.\n"
 
+// newConsole returns a console that writes to the output with the style. A console with a prompt writes through it, see terminalWriter.
+func newConsole(backend *core.Backend, output io.Writer, style consoleStyle) (c *console) {
+	c = &console{backend: backend, output: output, style: style, monitored: make(map[string]struct{})}
+
+	if style.prompt {
+		c.terminal = &terminalWriter{writer: output, prompt: c.colour(colourCyan, strings.TrimSuffix(promptText, " ")) + " "}
+		c.output = c.terminal
+	}
+
+	return c
+}
+
+// textHelp returns the text of the command help, with the names of its groups in bold.
+func (c *console) textHelp() (text string) {
+	for _, line := range strings.SplitAfter(helpAll, "\n") {
+		if name := strings.TrimSuffix(line, "\n"); name != "" && !strings.Contains(name, " ") {
+			line = c.colour(colourBold, name) + "\n"
+		}
+		text += line
+	}
+
+	return text
+}
+
 // commandArgument returns the command of a line of input and its argument: the text after the command, as it was entered, without the spaces around it.
 // The command is the longest one that the line starts with, without regard to case. It is empty for a line that starts with no command: the argument is the line then.
 func commandArgument(line string) (command, argument string) {
@@ -139,9 +167,9 @@ func argumentOnOff(argument string) (on, valid bool) {
 	return false, false
 }
 
-// textPeerShort returns the Peer ID in its short form: its first 8 characters.
+// textPeerShort returns the Peer ID in its short form: its first 8 characters, and the sign that it is cut.
 func (c *console) textPeerShort(publicKey ed25519.PublicKey) string {
-	return hex.EncodeToString(publicKey)[:8] + ".."
+	return hex.EncodeToString(publicKey)[:8] + c.glyph("…", "..")
 }
 
 // peerArgumentList is the highest count of peers that are listed for an argument that names several peers.
@@ -157,7 +185,7 @@ func (c *console) peerArgument(argument string, peers []*core.PeerInfo) (publicK
 	argument = strings.ToLower(argument)
 
 	if strings.Trim(argument, "0123456789abcdef") != "" {
-		fmt.Fprintf(c.output, "'%s' is no Peer ID: a Peer ID is hex-encoded and 64 characters long. Its first characters name a peer of the peer list.\n", argument)
+		fmt.Fprintf(c.output, "%s: a Peer ID is hex-encoded and 64 characters long. Its first characters name a peer of the peer list.\n", c.colour(colourRed, "'"+argument+"' is no Peer ID"))
 		return nil, false
 	}
 
@@ -170,7 +198,7 @@ func (c *console) peerArgument(argument string, peers []*core.PeerInfo) (publicK
 
 	switch len(matches) {
 	case 0:
-		fmt.Fprintf(c.output, "No peer of the peer list has a Peer ID that starts with '%s'.\n", argument)
+		fmt.Fprintf(c.output, "%s has a Peer ID that starts with '%s'.\n", c.colour(colourRed, "No peer of the peer list"), argument)
 		return nil, false
 
 	case 1:
@@ -187,7 +215,7 @@ func (c *console) peerArgument(argument string, peers []*core.PeerInfo) (publicK
 		list = append(list, fmt.Sprintf("and %d more", len(matches)-peerArgumentList))
 	}
 
-	fmt.Fprintf(c.output, "'%s' names %d peers of the peer list: %s. Enter more characters.\n", argument, len(matches), strings.Join(list, ", "))
+	fmt.Fprintf(c.output, "%s of the peer list: %s. Enter more characters.\n", c.colour(colourRed, fmt.Sprintf("'%s' names %d peers", argument, len(matches))), strings.Join(list, ", "))
 	return nil, false
 }
 
@@ -252,9 +280,9 @@ func (c *console) start() {
 	text += helpStart + "\n"
 
 	if count := c.backend.PeerlistCount(); count == 1 {
-		text += "Connected to 1 peer.\n"
+		text += c.colour(colourGreen, "Connected") + " to 1 peer.\n"
 	} else if count > 1 {
-		text += fmt.Sprintf("Connected to %d peers.\n", count)
+		text += fmt.Sprintf("%s to %d peers.\n", c.colour(colourGreen, "Connected"), count)
 	}
 
 	fmt.Fprint(c.output, text)
