@@ -30,7 +30,7 @@ func showHelp(output io.Writer) {
 		"help                          Show this help\n"+
 		"net list                      Lists all network adapters and their IPs\n"+
 		"status                        Get current status\n"+
-		"chat                          Send text to all peers\n"+
+		"chat                          Send text to a peer\n"+
 		"peer list                     List current peers\n"+
 		"debug key create              Create Public-Private Key pair\n"+
 		"debug key self                List current Public-Private Key pair\n"+
@@ -113,12 +113,32 @@ func userCommands(backend *core.Backend, input io.Reader, output io.Writer, term
 				fmt.Fprintf(output, "* Peer ID %s%s\n  User Agent: %s\n  Blockchain: version %d, height %d\n\n%s\n  Packets sent:      %d\n  Packets received:  %d\n\n", hex.EncodeToString(peer.PublicKey), info, userAgent, peer.BlockchainVersion, peer.BlockchainHeight, textPeerConnections(peer), peer.StatsPacketSent, peer.StatsPacketReceived)
 			}
 
-		case "chat all", "chat":
-			if text, valid, terminate := getUserOptionString(reader, terminateSignal); valid {
-				backend.SendChatAll(text)
-			} else if terminate {
+		case "chat":
+			fmt.Fprintf(output, "Enter peer ID:\n")
+			peerIDA, _, terminate := getUserOptionString(reader, terminateSignal)
+			if terminate {
 				return
 			}
+
+			publicKey, err := core.PublicKeyFromPeerID(peerIDA)
+			if err != nil {
+				fmt.Fprintf(output, "Invalid peer ID. It must be hex-encoded and 64 characters long.\n")
+				break
+			}
+
+			peer := backend.PeerlistLookup(publicKey)
+			if peer == nil {
+				fmt.Fprintf(output, "The peer is not in the peer list.\n")
+				break
+			}
+
+			fmt.Fprintf(output, "Enter text:\n")
+			text, _, terminate := getUserOptionString(reader, terminateSignal)
+			if terminate {
+				return
+			}
+
+			peer.Chat(text)
 
 		case "status":
 			_, publicKey := backend.ExportPrivateKey()

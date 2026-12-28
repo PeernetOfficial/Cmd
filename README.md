@@ -46,7 +46,7 @@ Please enter a command:
 help               Show this help
 net list           Lists all network adapters and their IPs
 status             Get current status
-chat               Send text to all peers
+chat               Send text to a peer
 peer list          List current peers
 debug key create   Create Public-Private Key pair
 debug key self     List current Public-Private Key pair
