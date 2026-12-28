@@ -1,0 +1,46 @@
+# A pushed tag builds the executables of the client and attaches them to a draft release for the tag.
+name: Release
+
+on:
+  push:
+    tags: ['*']
+
+permissions:
+  contents: write # To create the release.
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: 0 # The executables are statically linked.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Test
+        run: |
+          go vet ./...
+          go test ./...
+      - name: Build
+        run: |
+          build() { GOOS=$1 GOARCH=$2 go build -trimpath -ldflags "-s" -o "$RUNNER_TEMP/release/$3" .; }
+          build windows amd64 Peernet.exe
+          build linux   amd64 Peernet-linux-amd64
+          build linux   arm64 Peernet-linux-arm64
+          build darwin  arm64 Peernet-macos-arm64
+          build darwin  amd64 Peernet-macos-amd64
+          cd "$RUNNER_TEMP/release"
+          sha256sum Peernet* > SHA256SUMS
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The title is the version that the client prints, which is the one of the core library.
+          core=$(go list -m -f '{{.Dir}}' github.com/PeernetOfficial/core)
+          title=$(sed -n 's/^const Version = "\(.*\)".*/\1/p' "$core/Config.go")
+          test -n "$title"
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/release/* --draft --title "$title" --notes ""
