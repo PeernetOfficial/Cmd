@@ -34,13 +34,21 @@ type console struct {
 
 	// monitored are the hashes that the console watches, see the commands debug watch. They are unwatched when the console ends.
 	monitored map[string]struct{}
+
+	// results are the last files that the searches of the console have printed, see resultAdd. resultsDropped is the count of those before them, which are not kept any more.
+	// resultsHinted is whether the hint to the commands that take the number of a result was printed.
+	resultsMutex   sync.Mutex
+	results        []searchResult
+	resultsDropped uint64
+	resultsHinted  bool
 }
 
 // commands are the commands of the console, each with its arguments as the help prints them. A command that takes no argument is the text of its own name.
 var commands = map[string]string{
 	"upload":    "upload <path>",
 	"search":    "search <text>",
-	"download":  "download <URI>",
+	"download":  "download <n | URI>",
+	"info":      "info <n>",
 	"transfers": "transfers",
 
 	"status": "status",
@@ -72,7 +80,7 @@ var commands = map[string]string{
 const helpStart = "" +
 	"  upload <path>         Share a file\n" +
 	"  search <text>         Find files by name\n" +
-	"  download <URI>        Download the file of a peer:// URI\n" +
+	"  download <n | URI>    Download search result n, or the file of a peer:// URI\n" +
 	"\n" +
 	"  status                Own Peer ID, addresses and peers\n" +
 	"  help                  All commands\n"
@@ -82,7 +90,8 @@ const helpAll = "" +
 	"Files\n" +
 	"  upload <path>                      Share a file\n" +
 	"  search <text>                      Find files by name\n" +
-	"  download <URI>                     Download the file of a peer:// URI\n" +
+	"  download <n | URI>                 Download search result n, or the file of a peer:// URI\n" +
+	"  info <n>                           Search result n in full, with its peer:// URI\n" +
 	"  transfers                          Transfers with other peers\n" +
 	"\n" +
 	"Network\n" +

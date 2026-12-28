@@ -307,6 +307,14 @@ func (c *console) command(line string) {
 		}
 
 	case "download":
+		// A number names a search result of the console. Any other argument is a URI.
+		if strings.Trim(argument, "0123456789") == "" {
+			if result, valid := c.resultArgument(argument); valid {
+				go downloadRecord(backend, result.file, result.version, result.blockNumber, config.DownloadFolder, output)
+			}
+			break
+		}
+
 		uri, err := core.ParseURI(argument)
 		if err != nil {
 			fmt.Fprintf(output, "Invalid URI: %s\n", err.Error())
@@ -325,7 +333,14 @@ func (c *console) command(line string) {
 		go uploadFile(backend, path, output)
 
 	case "search":
-		go searchFiles(backend.FindFiles, argument, output)
+		go searchFiles(c, backend.FindFiles, argument)
+
+	case "info":
+		if strings.Trim(argument, "0123456789") != "" {
+			c.usage(command)
+		} else if result, valid := c.resultArgument(argument); valid {
+			fmt.Fprint(output, textResultInfo(&result))
+		}
 
 	case "transfers":
 		c.transfers()

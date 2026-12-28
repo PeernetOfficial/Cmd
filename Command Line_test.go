@@ -144,7 +144,7 @@ func TestConsoleCommandInput(t *testing.T) {
 		{"frobnicate", "Unknown command 'frobnicate'. help lists the commands.\n"},
 		{"peer list", "Unknown command 'peer list'. help lists the commands.\n"},
 		{"  Get Block ", "Unknown command 'Get Block'. help lists the commands.\n"},
-		{"download", "Usage: download <URI>\n"},
+		{"download", "Usage: download <n | URI>\n"},
 		{"upload", "Usage: upload <path>\n"},
 		{`upload ""`, "Usage: upload <path>\n"},
 		{"search ", "Usage: search <text>\n"},

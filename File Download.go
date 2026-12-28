@@ -35,9 +35,7 @@ const downloadProgress = 5 * time.Second
 // downloadRename synchronizes the step that gives a file in the download folder its name, see fileWrite.
 var downloadRename sync.Mutex
 
-// downloadFile downloads the file that the URI names into the warehouse, see core.FindFile and core.FileDownload, and writes it to the download folder under the name of its file record.
-// The progress is printed while the download runs. The fragments that the warehouse stores of the file are kept: a download that ended before the file was whole is continued by a further call.
-// A file that exists in the download folder under the name is kept: the download ends with that message before it requests the file.
+// downloadFile downloads the file that the URI names: it finds the file record, see core.FindFile, and downloads the file of it, see downloadRecord.
 func downloadFile(backend *core.Backend, uri *core.URI, folder string, output io.Writer) {
 	fmt.Fprintf(output, "Download %s: finding the file record.\n", uri.String())
 
@@ -49,6 +47,16 @@ func downloadFile(backend *core.Backend, uri *core.URI, folder string, output io
 		fmt.Fprintf(output, "Download %s: the URI names a folder.\n", uri.String())
 		return
 	}
+
+	downloadRecord(backend, file, version, blockNumber, folder, output)
+}
+
+// downloadRecord downloads the file of a file record into the warehouse, see core.FileDownload, and writes it to the download folder under the name of the file record.
+// version and blockNumber name the version of the blockchain and the block that hold the file record.
+// The progress is printed while the download runs. The fragments that the warehouse stores of the file are kept: a download that ended before the file was whole is continued by a further call.
+// A file that exists in the download folder under the name is kept: the download ends with that message before it requests the file.
+func downloadRecord(backend *core.Backend, file blockchain.BlockRecordFile, version, blockNumber uint64, folder string, output io.Writer) {
+	var err error
 
 	name := fileNameLocal(&file)
 	target := filepath.Join(folder, name)

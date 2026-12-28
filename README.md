@@ -47,7 +47,7 @@ Downloads  C:\Peernet\Cmd\Downloads
 
   upload <path>         Share a file
   search <text>         Find files by name
-  download <URI>        Download the file of a peer:// URI
+  download <n | URI>    Download search result n, or the file of a peer:// URI
 
   status                Own Peer ID, addresses and peers
   help                  All commands
@@ -92,22 +92,30 @@ The command `search` finds files by the keywords of their names. It takes a text
 search zebrafish handbook
 ```
 
-The keywords of the text are looked up in the network, and the files whose names have every keyword of the text are found. The case of the text is not regarded. Each file is printed when it is found, with its name, its size and the `peer://` URI of its file record, which the command `download` takes. A line at the end states the count of files found:
+The keywords of the text are looked up in the network, and the files whose names have every keyword of the text are found. The case of the text is not regarded. Each file is printed when it is found, in one line: its number, its size, its date, the publisher in the short form of its Peer ID, and its name. A line at the end states the count of files found:
 
 ```
-Search 'zebrafish handbook': 'Zebrafish handbook 2026.pdf', 300000 bytes, peer://[PEER ID]/0/[FILE ID]
-Search 'zebrafish handbook': ended after 9ms, 1 file found.
+   #      Size  Date        Publisher   Name
+   1    293 KB  2026-03-14  4f2a91c3..  Zebrafish handbook 2026.pdf
+search 'zebrafish handbook': 1 file found in 9ms.
 ```
 
-The name of a file is printed as the command `download` writes it. A search prints at most 100 files: it is stopped once they are printed. Several searches may run at the same time; each line starts with the text of its search.
+The number names the file for the commands `download` and `info`. The numbers count on through the searches of a console, and several searches may run at the same time. A console keeps the last 1000 results. The command `info` prints the file record of a result: its hash, its publisher, the block that holds it and its `peer://` URI, which the command `download` takes on any peer:
+
+```
+info 1
+```
+
+The name of a file is printed as the command `download` writes it. The date is the one that the publisher gave the file, in UTC. A search prints at most 100 files: it is stopped once they are printed.
 
 A peer announces a file under the 5 longest keywords of its name: the text needs at least one of them. A file that was just uploaded is found by other peers once the peer has announced its keywords: after about a minute, and after up to 10 minutes under a keyword that the peer announced before. The blocks that a search requests from other peers are kept in the blockchain cache, see the settings `CacheKeyword` and `CacheKeywordHours`.
 
 ### Download
 
-The command `download` downloads the file that a `peer://` URI names. The URI names the file by its File ID, or by its folder and file name:
+The command `download` downloads a file: the search result of a number, or the file that a `peer://` URI names. The URI names the file by its File ID, or by its folder and file name:
 
 ```
+download 1
 download peer://[PEER ID]/0/[FILE ID]
 download peer://[PEER ID]/1/folder/filename
 ```
