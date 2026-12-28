@@ -76,16 +76,32 @@ func testUploadStored(backend *core.Backend, hash []byte) bool {
 	return status == warehouse.StatusOK
 }
 
-// testUploadLines returns the lines of the output of an upload.
-func testUploadLines(output *bytes.Buffer) (lines []string) {
-	return strings.Split(strings.TrimSuffix(output.String(), "\n"), "\n")
+// testUploadLines runs the command upload with the path on a console of the backend and returns the lines of its output.
+// The upload runs in a synctest bubble: the time that it takes is 0, and so is its speed.
+func testUploadLines(t *testing.T, c *console, output *bytes.Buffer, path string) (lines []string) {
+	synctest.Test(t, func(t *testing.T) {
+		output.Reset()
+		uploadFile(c, path)
+
+		lines = strings.Split(strings.TrimSuffix(output.String(), "\n"), "\n")
+	})
+
+	return lines
 }
 
-// testUploadURI returns the URI at the end of a line of output.
+// testUploadLine returns the line of an upload of a file of the size that has ended: the time and the speed are those of a synctest bubble.
+func testUploadLine(size, name string) string {
+	return fmt.Sprintf("upload    100%%  ####################  %-18s  %10s%22s  %s", size+" in 0.0s", "0 B/s", "", name)
+}
+
+// testUploadHint is the line that the first upload of a console prints at its end.
+const testUploadHint = "          The command download takes the URI on any peer. A search finds the file by its name in 1 to 10 minutes."
+
+// testUploadURI returns the URI that is a line of the output.
 func testUploadURI(t *testing.T, line string) (uri *core.URI) {
-	_, text, found := strings.Cut(line, " URI: ")
+	text, found := strings.CutPrefix(line, "          ")
 	if !found {
-		t.Fatalf("the line has no URI: %q", line)
+		t.Fatalf("the line is no further line of an upload: %q", line)
 	}
 
 	uri, err := core.ParseURI(text)
@@ -133,31 +149,22 @@ func TestUploadFile(t *testing.T) {
 	path := testUploadSource(t, "Report 2026.TXT", data, modified)
 
 	var output bytes.Buffer
-	uploadFile(backend, path, &output)
+	c := newConsole(backend, &output, consoleStyle{})
 
-	lines := testUploadLines(&output)
-	if len(lines) != 2 || lines[0] != "Upload 'Report 2026.TXT': size 300000 bytes." {
+	lines := testUploadLines(t, c, &output, path)
+	if len(lines) != 5 {
 		t.Fatalf("output of the upload: %q", lines)
 	}
 
-	// The time and the speed in the last line are those of this run: their form is checked. The rest of the line is compared.
-	line, found := strings.CutPrefix(lines[1], "Upload 'Report 2026.TXT': finished in ")
-	elapsed, line, foundElapsed := strings.Cut(line, ", ")
-	speed, line, foundSpeed := strings.Cut(line, " KB/s, hash ")
-	if !found || !foundElapsed || !foundSpeed {
-		t.Fatalf("last line of the upload: %q", lines[1])
-	}
-	if duration, err := time.ParseDuration(elapsed); err != nil || duration < 0 || duration.Round(time.Millisecond).String() != elapsed {
-		t.Fatalf("last line of the upload: the time %q is not a time rounded to the millisecond", elapsed)
-	}
-	if whole, fraction, found := strings.Cut(speed, "."); !found || whole == "" || len(fraction) != 2 || strings.Trim(whole+fraction, "0123456789") != "" {
-		t.Fatalf("last line of the upload: the speed %q is not a number with 2 decimal places", speed)
-	}
+	uri := testUploadURI(t, lines[3])
 
-	uri := testUploadURI(t, lines[1])
-	if line != fmt.Sprintf("%x. URI: %s", hash, uri.String()) {
-		t.Fatalf("last line of the upload: %q", lines[1])
-	}
+	testLines(t, "upload", lines, []string{
+		"upload    Report 2026.TXT, 293 KB",
+		"upload    100%  ####################  293 KB in 0.0s" + strings.Repeat(" ", 11) + "0 B/s" + strings.Repeat(" ", 24) + "Report 2026.TXT",
+		fmt.Sprintf("          hash %x", hash),
+		"          " + uri.String(),
+		testUploadHint,
+	})
 	if !uri.PeerID.Equal(publicKey) || uri.Type != core.URIFileID {
 		t.Fatalf("the URI %s does not name a file record of the blockchain %x", uri.String(), publicKey)
 	}
@@ -199,15 +206,13 @@ func TestUploadFile(t *testing.T) {
 
 	// The same file under the same name is not added again, from the same path and from another one, with the name in another case and another time of modification.
 	for _, again := range []string{path, testUploadSource(t, "report 2026.txt", data, modified.Add(time.Hour))} {
-		output.Reset()
-		uploadFile(backend, again, &output)
-
 		name := filepath.Base(again)
-		lines = testUploadLines(&output)
 
-		if len(lines) != 2 || lines[0] != "Upload '"+name+"': size 300000 bytes." || lines[1] != "Upload '"+name+"': the blockchain has a file record of the file under this name, none is added. URI: "+uri.String() {
-			t.Fatalf("output of the upload of the same file under the name %q: %q", name, lines)
-		}
+		testLines(t, "upload of the same file under the name "+name, testUploadLines(t, c, &output, again), []string{
+			"upload    " + name + ", 293 KB",
+			"upload    the blockchain has a file record of the file under this name, none is added.  " + name,
+			"          " + uri.String(),
+		})
 		if files = testUploadRecords(t, backend); len(files) != 1 || files[0].ID != uri.FileID {
 			t.Fatalf("%d file records after the upload of the same file under the name %q, expected the one that was added", len(files), name)
 		}
@@ -225,15 +230,12 @@ func TestUploadFile(t *testing.T) {
 	}
 
 	for n, test := range tests {
-		output.Reset()
-		uploadFile(backend, testUploadSource(t, test.name, test.data, modified), &output)
-
-		lines = testUploadLines(&output)
-		if len(lines) != 2 || !strings.Contains(lines[1], ": finished in ") {
+		lines = testUploadLines(t, c, &output, testUploadSource(t, test.name, test.data, modified))
+		if len(lines) != 4 || lines[1] != testUploadLine(textSize(uint64(len(test.data))), test.name) {
 			t.Fatalf("output of the upload of %q: %q", test.name, lines)
 		}
 
-		added := testUploadURI(t, lines[1])
+		added := testUploadURI(t, lines[3])
 
 		if files = testUploadRecords(t, backend); len(files) != 2+n {
 			t.Fatalf("%d file records after the upload of %q, expected %d", len(files), test.name, 2+n)
@@ -268,7 +270,7 @@ func TestUploadFileType(t *testing.T) {
 
 	for n, test := range tests {
 		var output bytes.Buffer
-		uploadFile(backend, testUploadSource(t, test.name, test.data, time.Now()), &output)
+		uploadFile(newConsole(backend, &output, consoleStyle{}), testUploadSource(t, test.name, test.data, time.Now()))
 
 		files := testUploadRecords(t, backend)
 		if len(files) != n+1 {
@@ -292,18 +294,13 @@ func TestUploadFileError(t *testing.T) {
 	missing := filepath.Join(folder, "missing.txt")
 
 	var output bytes.Buffer
-	uploadFile(backend, missing, &output)
+	c := newConsole(backend, &output, consoleStyle{})
 
-	if lines := testUploadLines(&output); len(lines) != 1 || !strings.HasPrefix(lines[0], "Upload: ") || !strings.Contains(lines[0], missing) {
+	if lines := testUploadLines(t, c, &output, missing); len(lines) != 1 || !strings.HasPrefix(lines[0], "upload    open "+missing+": ") {
 		t.Errorf("output of the upload of a path without a file: %q", lines)
 	}
 
-	output.Reset()
-	uploadFile(backend, folder, &output)
-
-	if text := output.String(); text != "Upload "+folder+": the path names a folder.\n" {
-		t.Errorf("output of the upload of a folder: %q", text)
-	}
+	testLines(t, "upload of a folder", testUploadLines(t, c, &output, folder), []string{"upload    the path names a folder.  " + folder})
 
 	if files := testUploadRecords(t, backend); len(files) != 0 {
 		t.Errorf("%d file records in the blockchain, expected none", len(files))
@@ -311,12 +308,7 @@ func TestUploadFileError(t *testing.T) {
 
 	// a backend without a warehouse
 	path := testUploadSource(t, "file.txt", testRandom(t, 100), time.Now())
-	output.Reset()
-	uploadFile(&core.Backend{UserBlockchain: backend.UserBlockchain}, path, &output)
-
-	if text := output.String(); text != "Upload "+path+": no warehouse.\n" {
-		t.Errorf("output of the upload without a warehouse: %q", text)
-	}
+	testLines(t, "upload without a warehouse", testUploadLines(t, newConsole(&core.Backend{UserBlockchain: backend.UserBlockchain}, &output, consoleStyle{}), &output, path), []string{"upload    no warehouse.  " + path})
 	if files := testUploadRecords(t, backend); len(files) != 0 {
 		t.Errorf("%d file records in the blockchain after the upload without a warehouse, expected none", len(files))
 	}
@@ -326,10 +318,7 @@ func TestUploadFileError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	output.Reset()
-	uploadFile(backend, path, &output)
-
-	if lines := testUploadLines(&output); len(lines) != 2 || !strings.HasPrefix(lines[1], fmt.Sprintf("Upload 'file.txt': error storing the file in the warehouse: warehouse status %d: ", warehouse.StatusErrorCreateTempFile)) {
+	if lines := testUploadLines(t, c, &output, path); len(lines) != 2 || lines[0] != "upload    file.txt, 100 B" || !strings.HasPrefix(lines[1], fmt.Sprintf("upload    error storing the file in the warehouse: warehouse status %d: ", warehouse.StatusErrorCreateTempFile)) || !strings.HasSuffix(lines[1], ".  file.txt") {
 		t.Errorf("output of the upload to a warehouse that does not store the file: %q", lines)
 	}
 	if files := testUploadRecords(t, backend); len(files) != 0 {
@@ -360,8 +349,8 @@ func (reader *testReaderParts) Read(data []byte) (n int, err error) {
 	return n, nil
 }
 
-// TestUploadStore tests the storing of the data of an upload in the warehouse, and the lines of progress while it is read: every 5 seconds the part that was read, and the speed since the line before.
-// The time is the one of a synctest bubble: the parts are read after 3, 6, 9 and 12 seconds.
+// TestUploadStore tests the storing of the data of an upload in the warehouse, and the lines of progress while it is read: at every tenth of the size the part that was read, and the speed since the line before.
+// The time is the one of a synctest bubble: the parts are read after 2.3, 4.6, 6.9 and 9.2 seconds, and the progress is checked every second.
 func TestUploadStore(t *testing.T) {
 	wh := testWarehouse(t)
 	data := testRandom(t, 100000)
@@ -369,7 +358,7 @@ func TestUploadStore(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var output bytes.Buffer
 
-		hash, stored, err := uploadStore(wh, &testReaderParts{data: data, size: 25000, delay: 3 * time.Second}, uint64(len(data)), "file.bin", &output)
+		hash, stored, err := uploadStore(newConsole(nil, &output, consoleStyle{}), wh, &testReaderParts{data: data, size: 25000, delay: 2300 * time.Millisecond}, uint64(len(data)), "file.bin")
 		if err != nil {
 			t.Fatalf("storing the data: %v", err)
 		}
@@ -377,8 +366,9 @@ func TestUploadStore(t *testing.T) {
 			t.Errorf("hash %x and %d bytes stored, expected %x and %d", hash, stored, core.Data2Hash(data), len(data))
 		}
 
-		expected := "Upload 'file.bin': 25.00 %, 25000 of 100000 bytes, 4.88 KB/s\n" +
-			"Upload 'file.bin': 75.00 %, 75000 of 100000 bytes, 9.77 KB/s\n"
+		expected := "upload     25%  #####---------------  24 KB of 98 KB" + strings.Repeat(" ", 8) + "8.1 KB/s" + strings.Repeat(" ", 24) + "file.bin\n" +
+			"upload     50%  ##########----------  49 KB of 98 KB" + strings.Repeat(" ", 9) + "12 KB/s" + strings.Repeat(" ", 24) + "file.bin\n" +
+			"upload     75%  ###############-----  73 KB of 98 KB" + strings.Repeat(" ", 9) + "12 KB/s" + strings.Repeat(" ", 24) + "file.bin\n"
 		if output.String() != expected {
 			t.Errorf("lines of progress: %q, expected %q", output.String(), expected)
 		}
@@ -390,7 +380,7 @@ func TestUploadStore(t *testing.T) {
 	}
 
 	// The count of bytes stored is the count that was read, whatever size was known before.
-	if _, stored, err := uploadStore(wh, bytes.NewReader(data[:1000]), 5, "short.bin", io.Discard); err != nil || stored != 1000 {
+	if _, stored, err := uploadStore(newConsole(nil, io.Discard, consoleStyle{}), wh, bytes.NewReader(data[:1000]), 5, "short.bin"); err != nil || stored != 1000 {
 		t.Errorf("storing 1000 bytes of data with a known size of 5: %d bytes stored, %v", stored, err)
 	}
 }
@@ -403,7 +393,7 @@ func TestUploadStoreError(t *testing.T) {
 
 	var output bytes.Buffer
 
-	hash, stored, err := uploadStore(wh, &testReaderParts{data: data, size: 25000, fail: fail}, 100000, "file.bin", &output)
+	hash, stored, err := uploadStore(newConsole(nil, &output, consoleStyle{}), wh, &testReaderParts{data: data, size: 25000, fail: fail}, 100000, "file.bin")
 	if err == nil || hash != nil || stored != 0 {
 		t.Fatalf("storing data that is not read to its end: hash %x, %d bytes stored, %v", hash, stored, err)
 	}
@@ -562,10 +552,9 @@ func TestUploadRecordBlockchain(t *testing.T) {
 
 	// The upload of a file prints the error.
 	var output bytes.Buffer
-	uploadFile(backend, testUploadSource(t, "other.txt", testRandom(t, 100), time.Now()), &output)
 
-	expected := []string{"Upload 'other.txt': size 100 bytes.", fmt.Sprintf("Upload 'other.txt': error reading the blockchain: status %d. The file stays in the warehouse.", blockchain.StatusCorruptBlockRecord)}
-	if lines := testUploadLines(&output); !slices.Equal(lines, expected) {
+	expected := []string{"upload    other.txt, 100 B", fmt.Sprintf("upload    error reading the blockchain: status %d. The file stays in the warehouse.  other.txt", blockchain.StatusCorruptBlockRecord)}
+	if lines := testUploadLines(t, newConsole(backend, &output, consoleStyle{}), &output, testUploadSource(t, "other.txt", testRandom(t, 100), time.Now())); !slices.Equal(lines, expected) {
 		t.Fatalf("output of the upload to a blockchain that is not read: %q", lines)
 	}
 	if _, height, _ := backend.UserBlockchain.Header(); height != 1 {

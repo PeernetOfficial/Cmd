@@ -43,8 +43,8 @@ const dateFormatDay = "2006-01-02"
 // resultAdd keeps a search result and returns its number. The numbers count from 1 through all searches of the console.
 // The console keeps the last searchResultsKept results.
 func (c *console) resultAdd(result searchResult) (number uint64) {
-	c.resultsMutex.Lock()
-	defer c.resultsMutex.Unlock()
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
 
 	if c.results = append(c.results, result); len(c.results) > searchResultsKept {
 		c.results = c.results[1:]
@@ -56,8 +56,8 @@ func (c *console) resultAdd(result searchResult) (number uint64) {
 
 // resultArgument returns the search result that the argument of a command names by its number. A number that names none is answered with a message.
 func (c *console) resultArgument(argument string) (result searchResult, valid bool) {
-	c.resultsMutex.Lock()
-	defer c.resultsMutex.Unlock()
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
 
 	// An argument that is no number is the number 0, and one above the highest number is that number: both name no result.
 	number, _ := strconv.ParseUint(argument, 10, 64)
@@ -142,8 +142,8 @@ func (c *console) textResultHead() string {
 
 // resultsHint returns the hint to the commands that take the number of a search result. It is not empty once per console.
 func (c *console) resultsHint() string {
-	c.resultsMutex.Lock()
-	defer c.resultsMutex.Unlock()
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
 
 	if c.resultsHinted {
 		return ""

@@ -35,12 +35,17 @@ type console struct {
 	// monitored are the hashes that the console watches, see the commands debug watch. They are unwatched when the console ends.
 	monitored map[string]struct{}
 
+	// mutex synchronizes the fields below it, which the commands of the console change while they run.
+	mutex sync.Mutex
+
 	// results are the last files that the searches of the console have printed, see resultAdd. resultsDropped is the count of those before them, which are not kept any more.
 	// resultsHinted is whether the hint to the commands that take the number of a result was printed.
-	resultsMutex   sync.Mutex
 	results        []searchResult
 	resultsDropped uint64
 	resultsHinted  bool
+
+	// uploadHinted is whether the line that says what the URI of an upload is for was printed.
+	uploadHinted bool
 }
 
 // commands are the commands of the console, each with its arguments as the help prints them. A command that takes no argument is the text of its own name.

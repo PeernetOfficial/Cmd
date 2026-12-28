@@ -310,7 +310,7 @@ func (c *console) command(line string) {
 		// A number names a search result of the console. Any other argument is a URI.
 		if strings.Trim(argument, "0123456789") == "" {
 			if result, valid := c.resultArgument(argument); valid {
-				go downloadRecord(backend, result.file, result.version, result.blockNumber, config.DownloadFolder, output)
+				go downloadRecord(c, result.file, result.version, result.blockNumber, config.DownloadFolder)
 			}
 			break
 		}
@@ -321,7 +321,7 @@ func (c *console) command(line string) {
 			break
 		}
 
-		go downloadFile(backend, uri, config.DownloadFolder, output)
+		go downloadFile(c, uri, config.DownloadFolder)
 
 	case "upload":
 		path := uploadPath(argument)
@@ -330,7 +330,7 @@ func (c *console) command(line string) {
 			break
 		}
 
-		go uploadFile(backend, path, output)
+		go uploadFile(c, path)
 
 	case "search":
 		go searchFiles(c, backend.FindFiles, argument)

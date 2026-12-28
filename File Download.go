@@ -9,8 +9,9 @@ The command download: it downloads the file that a peer:// URI names (whitepaper
 package main
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,87 +30,109 @@ const downloadFolderDefault = "Downloads"
 // downloadTransfers is the highest count of transfers of a download that run at the same time, each with another peer.
 const downloadTransfers = 5
 
-// downloadProgress is the time between two lines of progress of a download.
-const downloadProgress = 5 * time.Second
-
 // downloadRename synchronizes the step that gives a file in the download folder its name, see fileWrite.
 var downloadRename sync.Mutex
 
 // downloadFile downloads the file that the URI names: it finds the file record, see core.FindFile, and downloads the file of it, see downloadRecord.
-func downloadFile(backend *core.Backend, uri *core.URI, folder string, output io.Writer) {
-	fmt.Fprintf(output, "Download %s: finding the file record.\n", uri.String())
+func downloadFile(c *console, uri *core.URI, folder string) {
+	fmt.Fprintf(c.output, "%s  finding the file record of the URI.\n", c.textCommand("download"))
 
-	file, version, blockNumber, isFolder, err := backend.FindFile(uri, nil)
+	file, version, blockNumber, isFolder, err := c.backend.FindFile(uri, nil)
 	if err != nil {
-		fmt.Fprintf(output, "Download %s: %s\n", uri.String(), err.Error())
+		fmt.Fprintf(c.output, "%s  %s  %s\n", c.textCommand("download"), c.colour(colourRed, strings.TrimPrefix(err.Error(), "find file: ")+"."), uri.String())
 		return
 	} else if isFolder {
-		fmt.Fprintf(output, "Download %s: the URI names a folder.\n", uri.String())
+		fmt.Fprintf(c.output, "%s  %s  %s\n", c.textCommand("download"), c.colour(colourRed, "the URI names a folder."), uri.String())
 		return
 	}
 
-	downloadRecord(backend, file, version, blockNumber, folder, output)
+	downloadRecord(c, file, version, blockNumber, folder)
 }
 
 // downloadRecord downloads the file of a file record into the warehouse, see core.FileDownload, and writes it to the download folder under the name of the file record.
 // version and blockNumber name the version of the blockchain and the block that hold the file record.
-// The progress is printed while the download runs. The fragments that the warehouse stores of the file are kept: a download that ended before the file was whole is continued by a further call.
+// The progress is printed while the download runs, see progressLines. The fragments that the warehouse stores of the file are kept: a download that ended before the file was whole is continued by a further call.
 // A file that exists in the download folder under the name is kept: the download ends with that message before it requests the file.
-func downloadRecord(backend *core.Backend, file blockchain.BlockRecordFile, version, blockNumber uint64, folder string, output io.Writer) {
-	var err error
+func downloadRecord(c *console, file blockchain.BlockRecordFile, version, blockNumber uint64, folder string) {
+	backend, command := c.backend, c.textCommand("download")
 
 	name := fileNameLocal(&file)
-	target := filepath.Join(folder, name)
+	target := filepath.Join(downloadFolderPath(folder), name)
 
 	if _, err := os.Stat(target); err == nil {
-		fmt.Fprintf(output, "Download '%s': the file %s exists and is kept.\n", name, target)
+		fmt.Fprintf(c.output, "%s  %s  %s\n", command, c.colour(colourRed, "the file exists and is kept."), target)
 		return
 	}
 
-	fmt.Fprintf(output, "Download '%s': size %d bytes, hash %x.\n", name, file.Size, file.Hash)
-
 	timeStart := time.Now()
 	storedStart := fileStored(backend.UserWarehouse, file.Hash)
+
+	fmt.Fprint(c.output, textDownloadStart(c, name, &file, storedStart))
 
 	ended := make(chan error, 1)
 	go func() {
 		ended <- backend.FileDownload(file, version, blockNumber, nil, downloadTransfers, nil)
 	}()
 
-	ticker := time.NewTicker(downloadProgress)
-	defer ticker.Stop()
-
-	storedLast, timeLast := storedStart, timeStart
-
-	for running := true; running; {
-		select {
-		case err = <-ended:
-			running = false
-
-		case now := <-ticker.C:
-			stored := fileStored(backend.UserWarehouse, file.Hash)
-			fmt.Fprintf(output, "Download '%s': %s, %s\n", name, textStored(stored, file.Size), textSpeed(stored-min(stored, storedLast), now.Sub(timeLast)))
-
-			storedLast, timeLast = stored, now
-		}
-	}
+	err := progressLines(c, "download", name, file.Size, func() (done uint64, peers int) {
+		return fileStored(backend.UserWarehouse, file.Hash), downloadPeers(backend, file.Hash)
+	}, ended)
 
 	stored := fileStored(backend.UserWarehouse, file.Hash)
 
 	if err != nil {
-		fmt.Fprintf(output, "Download '%s': %s. Stored: %s.\n", name, err.Error(), textStored(stored, file.Size))
+		fmt.Fprint(c.output, textDownloadStopped(c, name, file.Size, stored, err))
 		return
 	}
 
 	elapsed := time.Since(timeStart)
 
 	if exists, err := fileWrite(backend.UserWarehouse, file.Hash, file.Size, target); err != nil {
-		fmt.Fprintf(output, "Download '%s': error writing the file %s: %s\n", name, target, err.Error())
+		fmt.Fprintf(c.output, "%s  %s  %s\n", command, c.colour(colourRed, "error writing the file: "+err.Error()+"."), target)
 	} else if exists {
-		fmt.Fprintf(output, "Download '%s': the file %s exists and is kept.\n", name, target)
+		fmt.Fprintf(c.output, "%s  %s  %s\n", command, c.colour(colourRed, "the file exists and is kept."), target)
 	} else {
-		fmt.Fprintf(output, "Download '%s': finished in %s, %s. File: %s\n", name, elapsed.Round(time.Millisecond).String(), textSpeed(stored-min(stored, storedStart), elapsed), target)
+		fmt.Fprint(c.output, c.textProgress("download", 100, textSize(file.Size)+" in "+textDuration(elapsed), textRate(stored-min(stored, storedStart), elapsed), "", "", name)+progressIndent+target+"\n")
 	}
+}
+
+// textDownloadStart returns the lines at the start of a download: the name and the size of the file, what the warehouse stores of it if a download before stored a part, and its hash.
+func textDownloadStart(c *console, name string, file *blockchain.BlockRecordFile, stored uint64) (text string) {
+	text = fmt.Sprintf("%s  %s, %s", c.textCommand("download"), name, textSize(file.Size))
+	if stored > 0 {
+		text += fmt.Sprintf(", %s stored", textSize(stored))
+	}
+
+	return text + "\n" + progressIndent + fmt.Sprintf("hash %x\n", file.Hash)
+}
+
+// textDownloadStopped returns the lines of a download that ended with an error before the file was whole: the percent that is stored and the error, and what is kept.
+// The download of a file that another download of it found running has stopped nothing: its line is the error.
+func textDownloadStopped(c *console, name string, size, stored uint64, err error) (text string) {
+	reason := strings.TrimPrefix(err.Error(), "file download: ")
+
+	if errors.Is(err, core.ErrFileDownloadRunning) {
+		return fmt.Sprintf("%s  %s  %s\n", c.textCommand("download"), c.colour(colourRed, reason+"."), name)
+	}
+
+	text = fmt.Sprintf("%s  %s  %s\n", c.textCommand("download"), c.colour(colourRed, fmt.Sprintf("stopped at %d%%: %s.", int(percentOf(stored, size)), reason)), name)
+
+	return text + progressIndent + fmt.Sprintf("%s of %s are stored. The download continues from there when the command is entered again.\n", textSize(stored), textSize(size))
+}
+
+// downloadPeers returns the count of peers that send data of the file: the peers of the transfers of the file to this peer that run.
+func downloadPeers(backend *core.Backend, hash []byte) int {
+	peers := make(map[string]struct{})
+
+	for _, session := range backend.LiteSessions() {
+		if virtualConn, ok := session.Data.(*core.VirtualPacketConn); ok && virtualConn.GetTerminateReason() == 0 {
+			if stats, ok := virtualConn.Stats.(*core.FileTransferStats); ok && stats.Direction == core.DirectionIn && bytes.Equal(stats.Hash, hash) {
+				peers[string(virtualConn.Peer.PublicKey)] = struct{}{}
+			}
+		}
+	}
+
+	return len(peers)
 }
 
 // fileStored returns the count of bytes that the warehouse stores of the file.
@@ -120,25 +143,6 @@ func fileStored(wh *warehouse.Warehouse, hash []byte) (stored uint64) {
 	}
 
 	return stored
-}
-
-// textStored returns the part of a file that is stored as text: the percent, and the bytes of the size.
-func textStored(stored, size uint64) string {
-	percent := float64(100)
-	if size > 0 {
-		percent = float64(stored) * 100 / float64(size)
-	}
-
-	return fmt.Sprintf("%.2f %%, %d of %d bytes", percent, stored, size)
-}
-
-// textSpeed returns the speed at which the bytes were stored in the time as text.
-func textSpeed(stored uint64, elapsed time.Duration) string {
-	if elapsed <= 0 {
-		return "0.00 KB/s"
-	}
-
-	return fmt.Sprintf("%.2f KB/s", float64(stored)/elapsed.Seconds()/1024)
 }
 
 // fileNameLocal returns the name under which the file of a file record is written to the download folder: the name of the file record as the name of a file in the file systems of Windows, Linux and macOS.

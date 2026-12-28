@@ -27,6 +27,7 @@ Rules for AI agents working in this repository.
 | `Command Line.go` | The loop of the console and what each command does: `status`, `peers`, `net`, `chat`, `transfers`, the `debug` commands. |
 | `Command Debug.go` | Debug console commands (connect, watch, bucket refresh, probe transfer). |
 | `API.go` | Local web API on top of core's `webapi`: `/console` websocket and `/shutdown`. |
+| `Progress.go` | The lines of a download and an upload: one layout for both, the texts of sizes, speeds and times, and the rule for when a line of progress is printed. |
 | `File Transfer.go`, `Block Transfer.go` | Console-side file and block transfer with progress output. |
 | `File Upload.go` | The console command `upload <path>`: stores the file in the warehouse, prints the progress, adds the file record to the blockchain and prints the `peer://` URI of it. |
 | `File Search.go` | The console command `search <text>`: finds the files whose names have the keywords of the text and prints each one in a line with a number. The numbered results of a console, and the command `info <n>`, which prints one of them with its `peer://` URI. |

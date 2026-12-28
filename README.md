@@ -74,12 +74,16 @@ upload C:\Files\My Report.pdf
 upload "C:\Files\My Report.pdf"
 ```
 
-The client stores a copy of the file in the warehouse and adds a file record for it to the blockchain, with the name of the file and the time the file was last modified. The file at the path stays as it is. The progress is printed every 5 seconds while the file is stored.
+The client stores a copy of the file in the warehouse and adds a file record for it to the blockchain, with the name of the file and the time the file was last modified. The file at the path stays as it is. While the file is stored, a line of progress is printed at every tenth of its size, and at least once a minute.
 
-Once the file record is in the blockchain, the file is shared with other peers, and the command prints the `peer://` URI of the file record, which the command `download` takes:
+Once the file record is in the blockchain, the file is shared with other peers, and the command prints the hash of the file and the `peer://` URI of the file record, which the command `download` takes on any peer:
 
 ```
-peer://[PEER ID]/0/[FILE ID]
+upload    Zebrafish handbook 2026 (scan).zip, 1.5 GB
+upload     83%  ################----  1.2 GB of 1.5 GB      1.2 GB/s                        Zebrafish handbook 2026 (scan).zip
+upload    100%  ####################  1.5 GB in 1.9s        780 MB/s                        Zebrafish handbook 2026 (scan).zip
+          hash [HASH]
+          peer://[PEER ID]/0/[FILE ID]
 ```
 
 If the blockchain has a file record of the same file under the same name, the command adds none and prints the URI of that file record. The case of the name is not regarded.
@@ -120,11 +124,22 @@ download peer://[PEER ID]/0/[FILE ID]
 download peer://[PEER ID]/1/folder/filename
 ```
 
-The client finds the file record in the blockchain of the publisher and downloads the file from the peers that store it, with up to 5 transfers at the same time. The progress is printed every 5 seconds. The file is stored in the warehouse, and is shared with other peers from its first fragment on.
+The client finds the file record in the blockchain of the publisher and downloads the file from the peers that store it, with up to 5 transfers at the same time. The file is stored in the warehouse, and is shared with other peers from its first fragment on.
+
+A line of progress is printed at every tenth of the file, and at least once a minute: the percent, what is stored, the speed since the line before, the count of peers that send the file, and the time that is left at that speed. The name of the file stands at the end of each line:
+
+```
+download  Zebrafish handbook 2026 (scan).zip, 1.5 GB
+          hash [HASH]
+download   10%  ##------------------  162 MB of 1.5 GB       18 MB/s  1 peer    2m left     Zebrafish handbook 2026 (scan).zip
+download   20%  ####----------------  303 MB of 1.5 GB       20 MB/s  1 peer    1m left     Zebrafish handbook 2026 (scan).zip
+download  100%  ####################  1.5 GB in 1m 15s       20 MB/s                        Zebrafish handbook 2026 (scan).zip
+          C:\Peernet\Cmd\Downloads\Zebrafish handbook 2026 (scan).zip
+```
 
 Once the file is whole, it is written to the download folder under the name of its file record. Characters of the name that are not valid in a file name on Windows, Linux or macOS, and control characters, are replaced by `_`. If a file exists in the download folder under that name, the command reports it and ends: the file that exists is kept.
 
-A download that ended before the file was whole continues with the fragments that are stored when the command is entered again.
+A download that ended before the file was whole prints the percent at which it stopped and the reason. It continues with the fragments that are stored when the command is entered again.
 
 ## Deployment
 

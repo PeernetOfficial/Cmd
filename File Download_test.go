@@ -382,19 +382,3 @@ func TestFileStored(t *testing.T) {
 		t.Fatalf("the file is not stored whole: status %d", status)
 	}
 }
-
-// TestTextProgress tests the texts of the progress of a download.
-func TestTextProgress(t *testing.T) {
-	if text := textStored(750000, 3000000); text != "25.00 %, 750000 of 3000000 bytes" {
-		t.Errorf("stored: %q", text)
-	}
-	if text := textStored(0, 0); text != "100.00 %, 0 of 0 bytes" {
-		t.Errorf("stored, file without data: %q", text)
-	}
-	if text := textSpeed(1536000, 3*time.Second); text != "500.00 KB/s" {
-		t.Errorf("speed: %q", text)
-	}
-	if text := textSpeed(1000, 0); text != "0.00 KB/s" {
-		t.Errorf("speed without time: %q", text)
-	}
-}
