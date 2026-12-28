@@ -21,7 +21,6 @@ import (
 
 	"github.com/PeernetOfficial/core"
 	"github.com/PeernetOfficial/core/dht"
-	"github.com/PeernetOfficial/core/protocol"
 	"github.com/PeernetOfficial/core/webapi"
 )
 
@@ -89,7 +88,7 @@ func (c *console) command(line string) {
 		fmt.Fprint(output, c.textHelp())
 
 	case "net":
-		fmt.Fprint(output, NetworkListOutput())
+		c.net()
 
 	case "debug key new":
 		publicKey, privateKey, err := core.NewPrivateKey()
@@ -364,95 +363,6 @@ func (c *console) peers() {
 
 		fmt.Fprintf(c.output, "* Peer ID %s%s\n  User Agent: %s\n  Blockchain: version %d, height %d\n\n%s\n  Packets sent:      %d\n  Packets received:  %d\n\n", hex.EncodeToString(peer.PublicKey), info, userAgent, peer.BlockchainVersion, peer.BlockchainHeight, textPeerConnections(peer), peer.StatsPacketSent, peer.StatsPacketReceived)
 	}
-}
-
-// status prints the Peer ID of the client, its listen addresses and its peers.
-func (c *console) status() {
-	backend, output := c.backend, c.output
-
-	_, publicKey := backend.ExportPrivateKey()
-	fmt.Fprintf(output, "----------------\nPublic Key: %s\n\n", hex.EncodeToString(publicKey))
-
-	features := ""
-	featureSupport := backend.FeatureSupport()
-	if featureSupport&(1<<protocol.FeatureIPv4Listen) > 0 {
-		features = "IPv4"
-	}
-	if featureSupport&(1<<protocol.FeatureIPv6Listen) > 0 {
-		if len(features) > 0 {
-			features += ", "
-		}
-		features += "IPv6"
-	}
-
-	fmt.Fprintf(output, "User Agent: %s\nFeatures:   %s\n", backend.SelfUserAgent(), features)
-	if proxy := proxyAddress(backend.Config.Proxy); proxy != "" {
-		fmt.Fprintf(output, "Proxy:      %s\n", proxy)
-	}
-	fmt.Fprintf(output, "\n")
-
-	fmt.Fprintf(output, "Listen Address                                  Multicast IP out                  External Address\n")
-
-	for _, network := range backend.GetNetworks(4) {
-		address, _, broadcastIPv4, ipExternal, externalPort := network.GetListen()
-
-		broadcastIPsA := ""
-		for n, broadcastIP := range broadcastIPv4 {
-			if n > 0 {
-				broadcastIPsA += ", "
-			}
-			broadcastIPsA += broadcastIP.String()
-		}
-
-		externalAddress := ""
-
-		if ipExternal != nil && !ipExternal.IsUnspecified() || externalPort > 0 {
-			externalIPA := "[unknown]"
-			externalPortA := ""
-			if ipExternal != nil && !ipExternal.IsUnspecified() {
-				externalIPA = ipExternal.String()
-			}
-			if externalPort > 0 {
-				externalPortA = strconv.Itoa(int(externalPort))
-			}
-
-			externalAddress = net.JoinHostPort(externalIPA, externalPortA)
-		}
-
-		fmt.Fprintf(output, "%-46s  %-32s  %s\n", address.String(), broadcastIPsA, externalAddress)
-	}
-	for _, network := range backend.GetNetworks(6) {
-		address, multicastIP, _, _, externalPort := network.GetListen()
-
-		externalPortA := ""
-		if externalPort > 0 {
-			externalPortA = strconv.Itoa(int(externalPort))
-		}
-
-		fmt.Fprintf(output, "%-46s  %-31s  %s\n", address.String(), multicastIP.String(), externalPortA)
-	}
-
-	fmt.Fprintf(output, "\nPeer ID                                                             Sent      Received  IP                                   Flags   RTT     \n")
-	for _, peer := range GetPeerlistSorted(backend) {
-		addressA := "N/A"
-		rttA := "N/A"
-		if connectionsActive := peer.GetConnections(true); len(connectionsActive) > 0 {
-			addressA = addressToA(connectionsActive[0].Address)
-		}
-		if rtt := peer.GetRTT(); rtt > 0 {
-			rttA = rtt.Round(time.Millisecond).String()
-		}
-		flagsA := ""
-		if peer.IsRootPeer {
-			flagsA = "R"
-		}
-		if peer.IsBehindNAT() {
-			flagsA += "N"
-		}
-		fmt.Fprintf(output, "%-66s  %-8d  %-8d  %-35s  %-6s  %-6s\n", hex.EncodeToString(peer.PublicKey), peer.StatsPacketSent, peer.StatsPacketReceived, addressA, flagsA, rttA)
-	}
-
-	fmt.Fprintf(output, "\n")
 }
 
 // transfers prints the transfers of files and of blocks with other peers.

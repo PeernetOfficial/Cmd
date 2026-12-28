@@ -87,7 +87,7 @@ const helpStart = "" +
 	"  search <text>         Find files by name\n" +
 	"  download <n | URI>    Download search result n, or the file of a peer:// URI\n" +
 	"\n" +
-	"  status                Own Peer ID, addresses and peers\n" +
+	"  status                State of the client: peers, transfers, addresses\n" +
 	"  help                  All commands\n"
 
 // helpAll is the text of the command help: every command of the console.
@@ -100,9 +100,9 @@ const helpAll = "" +
 	"  transfers                          Transfers with other peers\n" +
 	"\n" +
 	"Network\n" +
-	"  status                             Own Peer ID, addresses and peers\n" +
+	"  status                             State of the client: peers, blockchain, transfers, addresses\n" +
 	"  peers                              Peer list\n" +
-	"  net                                Network adapters and their IPs\n" +
+	"  net                                Listen addresses and network adapters\n" +
 	"  chat <peer> <text>                 Send a text to a peer\n" +
 	"\n" +
 	"Debug\n" +

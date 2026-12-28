@@ -49,7 +49,7 @@ Downloads  C:\Peernet\Cmd\Downloads
   search <text>         Find files by name
   download <n | URI>    Download search result n, or the file of a peer:// URI
 
-  status                Own Peer ID, addresses and peers
+  status                State of the client: peers, transfers, addresses
   help                  All commands
 
 Connected to the first peer.
@@ -64,6 +64,12 @@ chat 4a93e8 Hello
 ```
 
 On a terminal the console prints a prompt in front of the input and uses colour and a few Unicode characters, for bars, arrows and shortened Peer IDs. Colour is left out if the environment variable `NO_COLOR` is set. Output that is no terminal, like the `/console` websocket or a file that the output is redirected to, is plain text without a prompt, with ASCII characters in the place of those Unicode characters.
+
+### Status
+
+The command `status` prints the state of the client on one screen: its Peer ID, the time that it runs, the count of peers by kind, the version and the height of its blockchain, the files that are transferred with other peers and their speed, the download folder, the proxy, and the listen addresses with their network adapter and their external address as far as it is known.
+
+The command `net` lists the listen addresses with the addresses that multicast and broadcast are sent to, and the network adapters of the operating system with their IP addresses.
 
 ### Upload
 
