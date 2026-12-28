@@ -72,7 +72,7 @@ The command `net` lists the listen addresses with the addresses that multicast a
 
 ### Peers
 
-The command `peers` prints the peer list with one line per peer: the short form of its Peer ID, its flags, the address of its active connection, the round-trip time, the time since its last packet, the packets sent to it and received from it, the version and the height of its blockchain, and its client. The flags F, 4 and 6 are the features that the peer reports: RELAY_FILE, IPv4_LISTEN and IPv6_LISTEN.
+The command `peers` prints the peer list with one line per peer: the short form of its Peer ID, its flags, the address of its active connection, the round-trip time, the time since its last packet, the packets sent to it and received from it, the version and the height of its blockchain, and its client. The flags F, 4 and 6 are the features that the peer reports: RELAY_FILE, IPv4_LISTEN and IPv6_LISTEN. The peers that are reached via a relay follow those of the peer list and have the flag T: in place of an address, the line has the relay that the last packet from the peer arrived through, and the count of its further relays.
 
 ```
 4 peers: 2 root, 4 active, 0 passive, 1 behind NAT
@@ -81,10 +81,10 @@ Peer ID     Flags  Address               RTT  Seen  Sent  Recv  Ver  Height  Cli
 4a93e81d..  RF46   [IP]:112             85ms    8s     9    11    0       0  Peernet Root/Alpha 11/2026-12-10
 cfcc40cf..  N4     [IP]:41665          358ms    8s     8    10    0       0  Peernet Cmd/Alpha 11/2026-12-10
 
-R root peer   N behind NAT   P passive   F relays files   4 listens on IPv4   6 listens on IPv6
+R root peer   N behind NAT   P passive   T via relay   F relays files   4 listens on IPv4   6 listens on IPv6
 ```
 
-The command `peer` prints one peer with its full Peer ID, the features that it reports and each of its connections: the status, the network adapter, the local and the remote address, the round-trip time, the time since the last packet in each direction, and the internal and external port that the peer reports.
+The command `peer` prints one peer with its full Peer ID, the features that it reports and each of its connections: the status, the network adapter, the local and the remote address, the round-trip time, the time since the last packet in each direction, and the internal and external port that the peer reports. For a peer that is reached via a relay it prints each of its relays in place of the connections: the relay, the time since the last packet from the peer through it, and the packets sent and received through it.
 
 ```
 peer 4a93

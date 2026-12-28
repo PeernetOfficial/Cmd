@@ -61,12 +61,15 @@ func TestTextTable(t *testing.T) {
 	}
 }
 
-// TestPeersCount tests the counts of the peers by their kind, and their text.
+// TestPeersCount tests the counts of the peers by their kind, and their text. The peers that are reached via a relay are counted and named if there is one.
 func TestPeersCount(t *testing.T) {
 	c, _ := testConsole()
 
-	if counts := peersCount(nil); counts != (peerCounts{}) || c.textPeerCounts(counts) != "none" {
+	if counts := peersCount(nil, 0); counts != (peerCounts{}) || c.textPeerCounts(counts) != "none" {
 		t.Errorf("no peers: %+v, %q", counts, c.textPeerCounts(counts))
+	}
+	if counts := peersCount(nil, 3); counts != (peerCounts{total: 3, relayed: 3}) || c.textPeerCounts(counts) != "3: 0 root, 0 active, 0 passive, 0 behind NAT, 3 via relay" {
+		t.Errorf("3 peers via relay: %+v, %q", counts, c.textPeerCounts(counts))
 	}
 
 	// A root peer is counted as one whether it is active or not, and so is a peer behind a NAT.
@@ -88,6 +91,12 @@ func TestPeersCount(t *testing.T) {
 
 	if text := c.textPeerCounts(peerCounts{total: 6, root: 2, active: 5, passive: 1, nat: 3}); text != "6: 2 root, 5 active, 1 passive, 3 behind NAT" {
 		t.Errorf("6 peers: %q", text)
+	}
+
+	counts.addRelayed()
+	counts.addRelayed()
+	if counts != (peerCounts{total: 9, root: 2, active: 5, passive: 2, nat: 4, relayed: 2}) || c.textPeerCounts(counts) != "9: 2 root, 5 active, 2 passive, 4 behind NAT, 2 via relay" {
+		t.Errorf("9 peers, 2 via relay: %+v, %q", counts, c.textPeerCounts(counts))
 	}
 
 	c, _ = testConsoleStyle(consoleStyle{colour: true})
