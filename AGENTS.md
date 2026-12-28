@@ -22,13 +22,19 @@ Rules for AI agents working in this repository.
 | Path | Purpose |
 |---|---|
 | `Main.go` | Entry point: flags (`-webapi`, `-apikey`, `-watchpid`), config struct, `core.Init`, startup. Config file name is hard-coded to `Config.yaml`. |
-| `Command Line.go` | Interactive console: `help`, `status`, `peer list`, `debug search index`, `dht get/store`, `warehouse get/store`, `transfer list`, … |
+| `Console.go` | The console: its commands with their arguments, the texts of the start and of `help`, how a line of input is split into command and argument, how an argument names a peer. |
+| `Console Terminal.go`, `Console Terminal Windows.go`, `Console Terminal Unix.go` | The console on a terminal: whether the output is one, the prompt, colour, and the Unicode characters with their ASCII replacements. |
+| `Command Line.go` | The loop of the console and what each command does: `chat`, the `debug` commands. |
 | `Command Debug.go` | Debug console commands (connect, watch, bucket refresh, probe transfer). |
 | `API.go` | Local web API on top of core's `webapi`: `/console` websocket and `/shutdown`. |
-| `File Transfer.go`, `Block Transfer.go` | Console-side file and block transfer with progress output. |
+| `Peers.go` | The console commands `peers` and `peer <peer>`: the peer list with one line per peer, and one peer with its connections. |
+| `Transfers.go` | The console commands `transfers` and `transfers all`: the files and blocks that are transferred now, and each transfer with its packet counters. |
+| `Status.go` | The console commands `status` and `net`, and the text of a table with columns as wide as their cells. |
+| `Progress.go` | The lines of a download and an upload: one layout for both, the texts of sizes, speeds and times, and the rule for when a line of progress is printed. |
+| `File Transfer.go`, `Block Transfer.go` | The debug commands `debug probe` and `debug block`: the transfer of a file and of a block with one peer. |
 | `File Upload.go` | The console command `upload <path>`: stores the file in the warehouse, prints the progress, adds the file record to the blockchain and prints the `peer://` URI of it. |
-| `File Search.go` | The console command `search <text>`: finds the files whose names have the keywords of the text and prints the name, the size and the `peer://` URI of each one. |
-| `File Download.go` | The console command `download <URI>`: finds the file record, downloads the file, prints the progress and writes the file to the download folder. |
+| `File Search.go` | The console command `search <text>`: finds the files whose names have the keywords of the text and prints each one in a line with a number. The numbered results of a console, and the command `info <n>`, which prints one of them with its `peer://` URI. |
+| `File Download.go` | The console command `download <n \| URI>`: takes the file record of a search result or finds the one of a URI, downloads the file, prints the progress and writes the file to the download folder. |
 | `Debug.go`, `Debug empty.go` | `/debug` pprof endpoints, compiled only with `-tags debug`. |
 | `README.md` | Public documentation: build, use, config, web API, exit codes, firewall notes. |
 | `API.md` | The `/console` endpoint. |
@@ -48,7 +54,7 @@ Exit codes are the `Exit*` constants from core; the table in README is kept in s
   ```
   Old `Peernet Foundation s.r.o.` / `Peernet s.r.o.` headers are updated when the file is touched for real work, not in a bulk sweep.
 - Line endings: commit files as they are. Never convert an existing file's line endings, never add a `.gitattributes`; a line-ending-only change is noise in the diff and is rejected. `gofmt -l` flags CRLF files — if `gofmt -l` also lists the HEAD version of the file, it is only the line endings, not a formatting error.
-- Console output is plain text, one fact per line, readable by a human and greppable; errors go to the output with the exit code from the table, never a bare panic.
+- Console output is lines of text, one fact per line, readable by a human and greppable; errors go to the output with the exit code from the table, never a bare panic. Colour and Unicode characters go through the style functions of the console (`colour`, `glyph`, `textBar`), which leave them out where the output is no terminal: a line never depends on them to be understood.
 - New dependencies need the owner's approval; keep the module small.
 
 ## Core version

@@ -24,9 +24,6 @@ import (
 	"github.com/PeernetOfficial/core/webapi"
 )
 
-// uploadProgress is the time between two lines of progress of an upload.
-const uploadProgress = 5 * time.Second
-
 // uploadAdd synchronizes the step that adds the file record of an upload to the blockchain, see uploadRecord.
 var uploadAdd sync.Mutex
 
@@ -41,39 +38,41 @@ func uploadPath(argument string) (path string) {
 
 // uploadFile publishes the file at the path on the blockchain of the user: it stores a copy of the file in the warehouse and adds a file record of it to the blockchain.
 // The file record gets the tags Name and Date created: the name of the file at the path, and the time the file was last modified. The file at the path stays as it is.
-// The progress is printed while the file is stored. At the end the peer:// URI with the File ID of the file record is printed, which the command download takes.
+// The progress is printed while the file is stored, see progressLines. At the end the hash of the file and the peer:// URI with the File ID of the file record are printed. The command download takes the URI.
 // If the blockchain has a file record of the file under the same name, none is added: the URI of that file record is printed.
-func uploadFile(backend *core.Backend, path string, output io.Writer) {
+func uploadFile(c *console, path string) {
+	backend, command := c.backend, c.textCommand("upload")
+
 	if backend.UserWarehouse == nil {
-		fmt.Fprintf(output, "Upload %s: no warehouse.\n", path)
+		fmt.Fprintf(c.output, "%s  %s  %s\n", command, c.colour(colourRed, "no warehouse."), path)
 		return
 	}
 
 	file, err := os.Open(path)
 	if err != nil {
-		fmt.Fprintf(output, "Upload: %s\n", err.Error())
+		fmt.Fprintf(c.output, "%s  %s\n", command, c.colour(colourRed, err.Error()))
 		return
 	}
 	defer file.Close()
 
 	info, err := file.Stat()
 	if err != nil {
-		fmt.Fprintf(output, "Upload: %s\n", err.Error())
+		fmt.Fprintf(c.output, "%s  %s\n", command, c.colour(colourRed, err.Error()))
 		return
 	} else if info.IsDir() {
-		fmt.Fprintf(output, "Upload %s: the path names a folder.\n", path)
+		fmt.Fprintf(c.output, "%s  %s  %s\n", command, c.colour(colourRed, "the path names a folder."), path)
 		return
 	}
 
 	name := info.Name()
 
-	fmt.Fprintf(output, "Upload '%s': size %d bytes.\n", name, info.Size())
+	fmt.Fprintf(c.output, "%s  %s, %s\n", command, name, textSize(uint64(info.Size())))
 
 	timeStart := time.Now()
 
-	hash, stored, err := uploadStore(backend.UserWarehouse, file, uint64(info.Size()), name, output)
+	hash, stored, err := uploadStore(c, backend.UserWarehouse, file, uint64(info.Size()), name)
 	if err != nil {
-		fmt.Fprintf(output, "Upload '%s': error storing the file in the warehouse: %s\n", name, err.Error())
+		fmt.Fprintf(c.output, "%s  %s  %s\n", command, c.colour(colourRed, "error storing the file in the warehouse: "+err.Error()+"."), name)
 		return
 	}
 
@@ -87,7 +86,7 @@ func uploadFile(backend *core.Backend, path string, output io.Writer) {
 
 	record, exists, err := uploadRecord(backend, record)
 	if err != nil {
-		fmt.Fprintf(output, "Upload '%s': %s\n", name, err.Error())
+		fmt.Fprintf(c.output, "%s  %s  %s\n", command, c.colour(colourRed, err.Error()), name)
 		return
 	}
 
@@ -96,10 +95,28 @@ func uploadFile(backend *core.Backend, path string, output io.Writer) {
 	uri := &core.URI{PeerID: publicKey, Type: core.URIFileID, FileID: record.ID}
 
 	if exists {
-		fmt.Fprintf(output, "Upload '%s': the blockchain has a file record of the file under this name, none is added. URI: %s\n", name, uri.String())
-	} else {
-		fmt.Fprintf(output, "Upload '%s': finished in %s, %s, hash %x. URI: %s\n", name, elapsed.Round(time.Millisecond).String(), textSpeed(stored, elapsed), hash, uri.String())
+		fmt.Fprintf(c.output, "%s  the blockchain has a file record of the file under this name, none is added.  %s\n%s%s\n", command, name, progressIndent, uri.String())
+		return
 	}
+
+	text := c.textProgress("upload", 100, textSize(stored)+" in "+textDuration(elapsed), textRate(stored, elapsed), "", "", name)
+	text += progressIndent + fmt.Sprintf("hash %x\n", hash)
+	text += progressIndent + uri.String() + "\n"
+
+	fmt.Fprint(c.output, text+c.uploadHint())
+}
+
+// uploadHint returns the line that says what the URI of an upload is for, and when a search finds the file: once its keywords are announced. It is not empty once per console.
+func (c *console) uploadHint() string {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+
+	if c.uploadHinted {
+		return ""
+	}
+	c.uploadHinted = true
+
+	return progressIndent + c.colour(colourGrey, "The command download takes the URI on any peer. A search finds the file by its name in 1 to 10 minutes.") + "\n"
 }
 
 // readCounter counts the bytes that are read from the reader.
@@ -116,8 +133,8 @@ func (counter *readCounter) Read(data []byte) (n int, err error) {
 }
 
 // uploadStore stores the data as a file in the warehouse, see warehouse.CreateFile. It returns the hash of the file and the count of bytes that were stored.
-// The progress is printed while the data is read: the part that was read of the size, which is the size of the data as it is known before it is read.
-func uploadStore(wh *warehouse.Warehouse, data io.Reader, size uint64, name string, output io.Writer) (hash []byte, stored uint64, err error) {
+// The progress is printed while the data is read, see progressLines: the part that was read of the size, which is the size of the data as it is known before it is read.
+func uploadStore(c *console, wh *warehouse.Warehouse, data io.Reader, size uint64, name string) (hash []byte, stored uint64, err error) {
 	reader := &readCounter{reader: data}
 
 	type result struct {
@@ -132,27 +149,13 @@ func uploadStore(wh *warehouse.Warehouse, data io.Reader, size uint64, name stri
 		ended <- result{hash: hash, status: status, err: err}
 	}()
 
-	ticker := time.NewTicker(uploadProgress)
-	defer ticker.Stop()
+	created := progressLines(c, "upload", name, size, func() (done uint64, peers int) { return reader.count.Load(), -1 }, ended)
 
-	readLast, timeLast := uint64(0), time.Now()
-
-	for {
-		select {
-		case created := <-ended:
-			if created.status != warehouse.StatusOK {
-				return nil, 0, fmt.Errorf("warehouse status %d: %v", created.status, created.err)
-			}
-
-			return created.hash, reader.count.Load(), nil
-
-		case now := <-ticker.C:
-			read := reader.count.Load()
-			fmt.Fprintf(output, "Upload '%s': %s, %s\n", name, textStored(read, size), textSpeed(read-readLast, now.Sub(timeLast)))
-
-			readLast, timeLast = read, now
-		}
+	if created.status != warehouse.StatusOK {
+		return nil, 0, fmt.Errorf("warehouse status %d: %v", created.status, created.err)
 	}
+
+	return created.hash, reader.count.Load(), nil
 }
 
 // fileName returns the name of the file of a file record. It is empty for a file record without the tag Name.

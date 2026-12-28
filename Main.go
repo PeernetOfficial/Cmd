@@ -77,7 +77,9 @@ func main() {
 		os.Exit(status)
 	}
 
-	backend.Stdout.Subscribe(os.Stdout)
+	// The console of the terminal that the client was started in. What core prints for the user is written through it.
+	c := newConsole(backend, os.Stdout, terminalStyle(os.Stdout, os.Stdin))
+	backend.Stdout.Subscribe(c.output)
 
 	apiListen, apiKey, watchPID := parseCmdParams()
 	startAPI(backend, apiListen, apiKey)
@@ -86,5 +88,5 @@ func main() {
 
 	backend.Connect()
 
-	userCommands(backend, os.Stdin, os.Stdout, nil)
+	c.run(os.Stdin, nil)
 }

@@ -1,0 +1,278 @@
+/*
+File Name:  Peers.go
+Copyright:  2026 Kleissner Ventures Ltd
+Author:     Peter Kleissner
+
+The commands peers and peer: the peer list with one line per peer, and one peer with its connections.
+*/
+
+package main
+
+import (
+	"crypto/ed25519"
+	"encoding/hex"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/PeernetOfficial/core"
+)
+
+// peerRow is a peer of the peer list as the console prints it.
+type peerRow struct {
+	publicKey ed25519.PublicKey
+	root      bool          // Whether it is a root peer.
+	nat       bool          // Whether it is behind a NAT.
+	active    bool          // Whether it is active. It is passive otherwise.
+	address   string        // Address of its first active connection. Empty if it has none.
+	rtt       time.Duration // Round-trip time. 0 if it is not known.
+	seen      time.Duration // Time since the last packet from the peer. Negative if none was received.
+	sent      uint64        // Count of packets sent to the peer.
+	received  uint64        // Count of packets received from the peer.
+	version   uint64        // Version of its blockchain.
+	height    uint64        // Height of its blockchain.
+	client    string        // User Agent that the peer reports.
+
+	connections []connectionRow
+}
+
+// connectionRow is a connection to a peer as the console prints it.
+type connectionRow struct {
+	status       int           // Status of the connection, see core.ConnectionActive.
+	adapter      string        // Name of the network adapter.
+	local        string        // Listen address that the connection is on.
+	remote       string        // Address of the peer.
+	rtt          time.Duration // Round-trip time of the last reply. 0 if it is not known.
+	lastIn       time.Duration // Time since the last packet from the peer. Negative if none was received.
+	lastOut      time.Duration // Time since the last packet to the peer. Negative if none was sent.
+	portInternal uint16        // Listen port that the peer reports. 0 if it has reported none yet.
+	portExternal uint16        // External port that the peer reports. 0 if the peer does not know it.
+}
+
+// since returns the time from the moment to now, and a negative time for a moment that is not set.
+func since(moment, now time.Time) time.Duration {
+	if moment.IsZero() {
+		return -1
+	}
+
+	return max(now.Sub(moment), 0)
+}
+
+// peerRowOf returns the peer as the console prints it at the time now.
+func peerRowOf(peer *core.PeerInfo, now time.Time) (row peerRow) {
+	row = peerRow{publicKey: peer.PublicKey, root: peer.IsRootPeer, nat: peer.IsBehindNAT(), active: peer.IsActive(), rtt: peer.GetRTT(), seen: -1,
+		sent: peer.StatsPacketSent, received: peer.StatsPacketReceived, version: peer.BlockchainVersion, height: peer.BlockchainHeight, client: peer.UserAgent}
+
+	for _, connection := range append(peer.GetConnections(true), peer.GetConnections(false)...) {
+		listen, _, _, _, _ := connection.Network.GetListen()
+
+		row.connections = append(row.connections, connectionRow{status: connection.Status, adapter: connection.Network.GetAdapterName(), local: listen.String(), remote: addressToA(connection.Address),
+			rtt: connection.RoundTripTime, lastIn: since(connection.LastPacketIn, now), lastOut: since(connection.LastPacketOut, now), portInternal: connection.PortInternal, portExternal: connection.PortExternal})
+	}
+
+	// The connections of a network adapter stand together, the active ones first.
+	sort.SliceStable(row.connections, func(i, j int) bool {
+		if row.connections[i].adapter != row.connections[j].adapter {
+			return row.connections[i].adapter < row.connections[j].adapter
+		}
+		return row.connections[i].status < row.connections[j].status
+	})
+
+	for _, connection := range row.connections {
+		if connection.status == core.ConnectionActive && row.address == "" {
+			row.address = connection.remote
+		}
+		if connection.lastIn >= 0 && (row.seen < 0 || connection.lastIn < row.seen) {
+			row.seen = connection.lastIn
+		}
+	}
+
+	return row
+}
+
+// textAge returns a time that has passed as text in its highest unit: seconds, minutes, hours below 2 days, and days.
+func textAge(age time.Duration) string {
+	seconds := int64(age / time.Second)
+
+	switch {
+	case seconds < 60:
+		return fmt.Sprintf("%ds", seconds)
+	case seconds < 60*60:
+		return fmt.Sprintf("%dm", seconds/60)
+	case seconds < 2*24*60*60:
+		return fmt.Sprintf("%dh", seconds/60/60)
+	default:
+		return fmt.Sprintf("%dd", seconds/60/60/24)
+	}
+}
+
+// textAgeOrNone returns a time that has passed as text with the text after it, and the text for no value for a negative time.
+func (c *console) textAgeOrNone(age time.Duration, after string) string {
+	if age < 0 {
+		return c.textNone()
+	}
+
+	return textAge(age) + after
+}
+
+// textRTT returns a round-trip time as text, rounded to the millisecond, and the text for no value if it is not known.
+func (c *console) textRTT(rtt time.Duration) string {
+	if rtt <= 0 {
+		return c.textNone()
+	}
+
+	return rtt.Round(time.Millisecond).String()
+}
+
+// textPeerFlags returns the flags of a peer as letters: R for a root peer, N for one behind a NAT, P for a passive one.
+func textPeerFlags(row *peerRow) (flags string) {
+	if row.root {
+		flags += "R"
+	}
+	if row.nat {
+		flags += "N"
+	}
+	if !row.active {
+		flags += "P"
+	}
+
+	return flags
+}
+
+// textPeers returns the text of the command peers: the counts of the peers by kind, and a table with one line per peer.
+// The User Agent comes from the peer: no control character of it reaches the output.
+func (c *console) textPeers(peers []peerRow) (text string) {
+	if len(peers) == 0 {
+		return "No peers.\n"
+	}
+
+	var counts peerCounts
+	var rows [][]string
+
+	for n := range peers {
+		peer := &peers[n]
+		counts.add(peer.root, peer.active, peer.nat)
+
+		address := peer.address
+		if address == "" {
+			address = c.textNone()
+		}
+
+		rows = append(rows, []string{c.textPeerShort(peer.publicKey), textPeerFlags(peer), address, c.textRTT(peer.rtt), c.textAgeOrNone(peer.seen, ""),
+			strconv.FormatUint(peer.sent, 10), strconv.FormatUint(peer.received, 10), strconv.FormatUint(peer.version, 10), strconv.FormatUint(peer.height, 10), textPrintable(peer.client)})
+	}
+
+	if counts.total == 1 {
+		text = fmt.Sprintf("1 peer: %s\n\n", c.textPeerKinds(counts))
+	} else {
+		text = fmt.Sprintf("%d peers: %s\n\n", counts.total, c.textPeerKinds(counts))
+	}
+
+	text += c.textTable([]string{"Peer ID", "Flags", "Address", "RTT", "Seen", "Sent", "Recv", "Ver", "Height", "Client"}, rows, []int{3, 4, 5, 6, 7, 8}, func(column int, cell string) string {
+		switch column {
+		case 0:
+			return c.colour(colourGrey, cell)
+		case 1:
+			return strings.NewReplacer("R", c.colour(colourCyan, "R"), "N", c.colour(colourYellow, "N"), "P", c.colour(colourYellow, "P")).Replace(cell)
+		}
+		return cell
+	})
+
+	legend := fmt.Sprintf("%s root peer   %s behind NAT   %s passive", c.colour(colourCyan, "R"), c.colour(colourYellow, "N"), c.colour(colourYellow, "P"))
+
+	return text + "\n" + legend + "      " + c.colour(colourGrey, "peer <peer> prints one peer with its connections.") + "\n"
+}
+
+// textPeer returns the text of the command peer: one peer of the peer list with its connections.
+func (c *console) textPeer(peer *peerRow) (text string) {
+	var flags []string
+	if peer.root {
+		flags = append(flags, "root peer")
+	}
+	if peer.nat {
+		flags = append(flags, "behind NAT")
+	}
+	if !peer.active {
+		flags = append(flags, c.colour(colourYellow, "passive"))
+	}
+	if len(flags) == 0 {
+		flags = []string{"none"}
+	}
+
+	text = fmt.Sprintf("Peer ID     %s\n", hex.EncodeToString(peer.publicKey))
+	text += fmt.Sprintf("Client      %s\n", textPrintable(peer.client))
+	text += fmt.Sprintf("Flags       %s\n", strings.Join(flags, ", "))
+	text += fmt.Sprintf("Blockchain  version %d, height %d\n", peer.version, peer.height)
+	text += fmt.Sprintf("Packets     %d sent, %d received\n\n", peer.sent, peer.received)
+
+	if len(peer.connections) == 0 {
+		return text + "No connections.\n"
+	}
+
+	return text + c.textConnections(peer.connections)
+}
+
+// textConnections returns the table of the connections to a peer.
+func (c *console) textConnections(connections []connectionRow) string {
+	var rows [][]string
+
+	for _, connection := range connections {
+		ports := c.textNone()
+		if connection.portInternal > 0 {
+			ports = strconv.Itoa(int(connection.portInternal))
+		}
+		if connection.portExternal > 0 {
+			ports += " / " + strconv.Itoa(int(connection.portExternal))
+		} else {
+			ports += " / " + c.textNone()
+		}
+
+		rows = append(rows, []string{connectionStatusToA(connection.status), connection.adapter, connection.local, connection.remote, c.textRTT(connection.rtt),
+			c.textAgeOrNone(connection.lastIn, " ago"), c.textAgeOrNone(connection.lastOut, " ago"), ports})
+	}
+
+	return c.textTable([]string{"Status", "Adapter", "Local", "Remote", "RTT", "Last in", "Last out", "Port int / ext"}, rows, []int{4}, func(column int, cell string) string {
+		if column != 0 {
+			return cell
+		}
+
+		switch strings.TrimSpace(cell) {
+		case "active":
+			return c.colour(colourGreen, cell)
+		case "inactive":
+			return c.colour(colourYellow, cell)
+		}
+		return c.colour(colourGrey, cell)
+	})
+}
+
+// peers prints the peer list.
+func (c *console) peers() {
+	now := time.Now()
+
+	var rows []peerRow
+	for _, peer := range GetPeerlistSorted(c.backend) {
+		rows = append(rows, peerRowOf(peer, now))
+	}
+
+	fmt.Fprint(c.output, c.textPeers(rows))
+}
+
+// peer prints one peer of the peer list, which the argument names.
+func (c *console) peer(argument string) {
+	publicKey, valid := c.peerArgument(argument, c.backend.PeerlistGet())
+	if !valid {
+		return
+	}
+
+	peer := c.backend.PeerlistLookup(publicKey)
+	if peer == nil {
+		fmt.Fprintf(c.output, "%s\n", c.colour(colourRed, "The peer is not in the peer list."))
+		return
+	}
+
+	row := peerRowOf(peer, time.Now())
+	fmt.Fprint(c.output, c.textPeer(&row))
+}

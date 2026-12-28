@@ -36,20 +36,58 @@ signtool sign /a /fd SHA256 Cmd.exe
 
 ## Use
 
-Simply start it and then use the listed commands:
+Start it. The console prints the version of the client, its Peer ID, the download folder and the first commands:
 
 ```
 C:\Peernet\Cmd>Cmd
-Peernet Cmd 0.1
-------------------------------
-Please enter a command:
-help               Show this help
-net list           Lists all network adapters and their IPs
-status             Get current status
-chat               Send text to a peer
-peer list          List current peers
-debug key create   Create Public-Private Key pair
-debug key self     List current Public-Private Key pair
+Peernet Cmd  [VERSION]
+Peer ID    [PEER ID]
+Downloads  C:\Peernet\Cmd\Downloads
+
+  upload <path>         Share a file
+  search <text>         Find files by name
+  download <n | URI>    Download search result n, or the file of a peer:// URI
+
+  status                State of the client: peers, transfers, addresses
+  help                  All commands
+```
+
+A command is entered in one line, with its arguments after it. The command `help` lists every command in three groups: the commands for files, the commands for the network (`status`, `peers`, `peer`, `net`, `chat`) and the debug commands, which start with `debug`.
+
+An argument `<peer>` is a Peer ID, or the first characters of one if they name exactly one peer of the peer list:
+
+```
+chat 4a93e8 Hello
+```
+
+The short form of a Peer ID that the console prints, like `4a93e81d…`, is taken as it is copied from the output: the dots at the end of the argument are left out.
+
+On a terminal the console prints a prompt in front of the input, with an empty line above it after output, and uses colour and a few Unicode characters, for bars, arrows and shortened Peer IDs. Colour is left out if the environment variable `NO_COLOR` is set. Output that is no terminal, like the `/console` websocket or a file that the output is redirected to, is plain text without a prompt, with ASCII characters in the place of those Unicode characters.
+
+### Status
+
+The command `status` prints the state of the client on one screen: its Peer ID, the time that it runs, the count of peers by kind, the version and the height of its blockchain, the download folder, and the listen addresses with their network adapter and their external address as far as it is known. If files are transferred with other peers, a line has their count and their speed. If a proxy is set, a line has its address.
+
+The command `net` lists the listen addresses with the addresses that multicast and broadcast are sent to, and the network adapters of the operating system with their IP addresses.
+
+### Peers
+
+The command `peers` prints the peer list with one line per peer: the short form of its Peer ID, its flags, the address of its active connection, the round-trip time, the time since its last packet, the packets sent to it and received from it, the version and the height of its blockchain, and its client.
+
+```
+4 peers: 2 root, 4 active, 0 passive, 1 behind NAT
+
+Peer ID     Flags  Address               RTT  Seen  Sent  Recv  Ver  Height  Client
+4a93e81d..  R      [IP]:112             85ms    8s     9    11    0       0  Peernet Root/Alpha 11/2026-12-10
+cfcc40cf..  N      [IP]:41665          358ms    8s     8    10    0       0  Peernet Cmd/Alpha 11/2026-12-10
+
+R root peer   N behind NAT   P passive
+```
+
+The command `peer` prints one peer with its full Peer ID and each of its connections: the status, the network adapter, the local and the remote address, the round-trip time, the time since the last packet in each direction, and the internal and external port that the peer reports.
+
+```
+peer 4a93
 ```
 
 ### Upload
@@ -61,12 +99,16 @@ upload C:\Files\My Report.pdf
 upload "C:\Files\My Report.pdf"
 ```
 
-The client stores a copy of the file in the warehouse and adds a file record for it to the blockchain, with the name of the file and the time the file was last modified. The file at the path stays as it is. The progress is printed every 5 seconds while the file is stored.
+The client stores a copy of the file in the warehouse and adds a file record for it to the blockchain, with the name of the file and the time the file was last modified. The file at the path stays as it is. While the file is stored, a line of progress is printed at every tenth of its size, and at least once a minute.
 
-Once the file record is in the blockchain, the file is shared with other peers, and the command prints the `peer://` URI of the file record, which the command `download` takes:
+Once the file record is in the blockchain, the file is shared with other peers, and the command prints the hash of the file and the `peer://` URI of the file record, which the command `download` takes on any peer:
 
 ```
-peer://[PEER ID]/0/[FILE ID]
+upload    Zebrafish handbook 2026 (scan).zip, 1.5 GB
+upload     83%  ################----  1.2 GB of 1.5 GB      1.2 GB/s                        Zebrafish handbook 2026 (scan).zip
+upload    100%  ####################  1.5 GB in 1.9s        780 MB/s                        Zebrafish handbook 2026 (scan).zip
+          hash [HASH]
+          peer://[PEER ID]/0/[FILE ID]
 ```
 
 If the blockchain has a file record of the same file under the same name, the command adds none and prints the URI of that file record. The case of the name is not regarded.
@@ -79,31 +121,69 @@ The command `search` finds files by the keywords of their names. It takes a text
 search zebrafish handbook
 ```
 
-The keywords of the text are looked up in the network, and the files whose names have every keyword of the text are found. The case of the text is not regarded. Each file is printed when it is found, with its name, its size and the `peer://` URI of its file record, which the command `download` takes. A line at the end states the count of files found:
+The keywords of the text are looked up in the network, and the files whose names have every keyword of the text are found. The case of the text is not regarded. Each file is printed when it is found, in one line: its number, its size, its date, the publisher in the short form of its Peer ID, and its name. A line at the end states the count of files found:
 
 ```
-Search 'zebrafish handbook': 'Zebrafish handbook 2026.pdf', 300000 bytes, peer://[PEER ID]/0/[FILE ID]
-Search 'zebrafish handbook': ended after 9ms, 1 file found.
+   #      Size  Date        Publisher   Name
+   1    293 KB  2026-03-14  4f2a91c3..  Zebrafish handbook 2026.pdf
+search 'zebrafish handbook': 1 file found in 9ms.
 ```
 
-The name of a file is printed as the command `download` writes it. A search prints at most 100 files: it is stopped once they are printed. Several searches may run at the same time; each line starts with the text of its search.
+The number names the file for the commands `download` and `info`. The numbers count on through the searches of a console, and several searches may run at the same time. A console keeps the last 1000 results. The command `info` prints the file record of a result: its hash, its publisher, the block that holds it and its `peer://` URI, which the command `download` takes on any peer:
+
+```
+info 1
+```
+
+The name of a file is printed as the command `download` writes it. The date is the one that the publisher gave the file, in UTC. A search prints at most 100 files: it is stopped once they are printed.
 
 A peer announces a file under the 5 longest keywords of its name: the text needs at least one of them. A file that was just uploaded is found by other peers once the peer has announced its keywords: after about a minute, and after up to 10 minutes under a keyword that the peer announced before. The blocks that a search requests from other peers are kept in the blockchain cache, see the settings `CacheKeyword` and `CacheKeywordHours`.
 
 ### Download
 
-The command `download` downloads the file that a `peer://` URI names. The URI names the file by its File ID, or by its folder and file name:
+The command `download` downloads a file: the search result of a number, or the file that a `peer://` URI names. The URI names the file by its File ID, or by its folder and file name:
 
 ```
+download 1
 download peer://[PEER ID]/0/[FILE ID]
 download peer://[PEER ID]/1/folder/filename
 ```
 
-The client finds the file record in the blockchain of the publisher and downloads the file from the peers that store it, with up to 5 transfers at the same time. The progress is printed every 5 seconds. The file is stored in the warehouse, and is shared with other peers from its first fragment on.
+The client finds the file record in the blockchain of the publisher and downloads the file from the peers that store it, with up to 5 transfers at the same time. The file is stored in the warehouse, and is shared with other peers from its first fragment on.
+
+A line of progress is printed at every tenth of the file, and at least once a minute: the percent, what is stored, the speed since the line before, the count of peers that send the file, and the time that is left at that speed. The name of the file stands at the end of each line:
+
+```
+download  Zebrafish handbook 2026 (scan).zip, 1.5 GB
+          hash [HASH]
+download   10%  ##------------------  162 MB of 1.5 GB       18 MB/s  1 peer    2m left     Zebrafish handbook 2026 (scan).zip
+download   20%  ####----------------  303 MB of 1.5 GB       20 MB/s  1 peer    1m left     Zebrafish handbook 2026 (scan).zip
+download  100%  ####################  1.5 GB in 1m 15s       20 MB/s                        Zebrafish handbook 2026 (scan).zip
+          C:\Peernet\Cmd\Downloads\Zebrafish handbook 2026 (scan).zip
+```
 
 Once the file is whole, it is written to the download folder under the name of its file record. Characters of the name that are not valid in a file name on Windows, Linux or macOS, and control characters, are replaced by `_`. If a file exists in the download folder under that name, the command reports it and ends: the file that exists is kept.
 
-A download that ended before the file was whole continues with the fragments that are stored when the command is entered again.
+A download that ended before the file was whole prints the percent at which it stopped and the reason. It continues with the fragments that are stored when the command is entered again.
+
+### Transfers
+
+The command `transfers` prints what is transferred with other peers now: the files that are downloaded, the files that are sent to other peers with a line for each transfer, and the transfers of blocks.
+
+```
+Downloads
+   22%  ####----------------  350 MB of 1.5 GB      4.0 MB/s  2 peers   5m left     Zebrafish handbook 2026 (scan).zip
+
+To other peers
+   61%  ############--------  179 KB of 293 KB       90 KB/s  to cfcc40cf..         Zebrafish handbook 2026.pdf
+
+Blocks
+  block 14 of blockchain 4a93e81d.., from 4a93e81d.., 1.2 KB
+```
+
+The speed of a line is the one of its transfers since they started. A file that is sent has its name if the blockchain of the user has a file record of it, or if it is downloaded at the same time; the short form of its hash stands in its place otherwise.
+
+The command `transfers all` lists each transfer in a line, also the transfers of hash trees and those that ended: its Lite ID, the peer, the file or the blockchain, the range of the data, what was transferred, the speed, the counters of packets, and the status. The peer that sends the data has the count of lost packets, the round-trip time and the congestion window, the peer that receives it has the count of acknowledgments.
 
 ## Deployment
 
