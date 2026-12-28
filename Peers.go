@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/PeernetOfficial/core"
+	"github.com/PeernetOfficial/core/protocol"
 )
 
 // peerRow is a peer of the peer list as the console prints it.
@@ -26,6 +27,7 @@ type peerRow struct {
 	root      bool          // Whether it is a root peer.
 	nat       bool          // Whether it is behind a NAT.
 	active    bool          // Whether it is active. It is passive otherwise.
+	features  uint8         // Feature bit array that the peer reports.
 	address   string        // Address of its first active connection. Empty if it has none.
 	rtt       time.Duration // Round-trip time. 0 if it is not known.
 	seen      time.Duration // Time since the last packet from the peer. Negative if none was received.
@@ -62,7 +64,7 @@ func since(moment, now time.Time) time.Duration {
 
 // peerRowOf returns the peer as the console prints it at the time now.
 func peerRowOf(peer *core.PeerInfo, now time.Time) (row peerRow) {
-	row = peerRow{publicKey: peer.PublicKey, root: peer.IsRootPeer, nat: peer.IsBehindNAT(), active: peer.IsActive(), rtt: peer.GetRTT(), seen: -1,
+	row = peerRow{publicKey: peer.PublicKey, root: peer.IsRootPeer, nat: peer.IsBehindNAT(), active: peer.IsActive(), features: peer.Features, rtt: peer.GetRTT(), seen: -1,
 		sent: peer.StatsPacketSent, received: peer.StatsPacketReceived, version: peer.BlockchainVersion, height: peer.BlockchainHeight, client: peer.UserAgent}
 
 	for _, connection := range append(peer.GetConnections(true), peer.GetConnections(false)...) {
@@ -126,7 +128,8 @@ func (c *console) textRTT(rtt time.Duration) string {
 	return rtt.Round(time.Millisecond).String()
 }
 
-// textPeerFlags returns the flags of a peer as letters: R for a root peer, N for one behind a NAT, P for a passive one.
+// textPeerFlags returns the flags of a peer as letters: R for a root peer, N for one behind a NAT, P for a passive one,
+// and for the features that the peer reports F for RELAY_FILE, 4 for IPv4_LISTEN and 6 for IPv6_LISTEN.
 func textPeerFlags(row *peerRow) (flags string) {
 	if row.root {
 		flags += "R"
@@ -137,8 +140,36 @@ func textPeerFlags(row *peerRow) (flags string) {
 	if !row.active {
 		flags += "P"
 	}
+	if row.features&(1<<protocol.FeatureRelayFile) != 0 {
+		flags += "F"
+	}
+	if row.features&(1<<protocol.FeatureIPv4Listen) != 0 {
+		flags += "4"
+	}
+	if row.features&(1<<protocol.FeatureIPv6Listen) != 0 {
+		flags += "6"
+	}
 
 	return flags
+}
+
+// textFeatures returns the names of the features that are set in a feature bit array, and none if no feature is set.
+func textFeatures(features uint8) string {
+	var names []string
+	if features&(1<<protocol.FeatureIPv4Listen) != 0 {
+		names = append(names, "IPv4_LISTEN")
+	}
+	if features&(1<<protocol.FeatureIPv6Listen) != 0 {
+		names = append(names, "IPv6_LISTEN")
+	}
+	if features&(1<<protocol.FeatureRelayFile) != 0 {
+		names = append(names, "RELAY_FILE")
+	}
+	if len(names) == 0 {
+		return "none"
+	}
+
+	return strings.Join(names, ", ")
 }
 
 // textPeers returns the text of the command peers: the counts of the peers by kind, and a table with one line per peer.
@@ -180,9 +211,9 @@ func (c *console) textPeers(peers []peerRow) (text string) {
 		return cell
 	})
 
-	legend := fmt.Sprintf("%s root peer   %s behind NAT   %s passive", c.colour(colourCyan, "R"), c.colour(colourYellow, "N"), c.colour(colourYellow, "P"))
+	legend := fmt.Sprintf("%s root peer   %s behind NAT   %s passive   F relays files   4 listens on IPv4   6 listens on IPv6", c.colour(colourCyan, "R"), c.colour(colourYellow, "N"), c.colour(colourYellow, "P"))
 
-	return text + "\n" + legend + "      " + c.colour(colourGrey, "peer <peer> prints one peer with its connections.") + "\n"
+	return text + "\n" + legend + "\n" + c.colour(colourGrey, "peer <peer> prints one peer with its connections.") + "\n"
 }
 
 // textPeer returns the text of the command peer: one peer of the peer list with its connections.
@@ -204,6 +235,7 @@ func (c *console) textPeer(peer *peerRow) (text string) {
 	text = fmt.Sprintf("Peer ID     %s\n", hex.EncodeToString(peer.publicKey))
 	text += fmt.Sprintf("Client      %s\n", textPrintable(peer.client))
 	text += fmt.Sprintf("Flags       %s\n", strings.Join(flags, ", "))
+	text += fmt.Sprintf("Features    %s\n", textFeatures(peer.features))
 	text += fmt.Sprintf("Blockchain  version %d, height %d\n", peer.version, peer.height)
 	text += fmt.Sprintf("Packets     %d sent, %d received\n\n", peer.sent, peer.received)
 

@@ -72,19 +72,19 @@ The command `net` lists the listen addresses with the addresses that multicast a
 
 ### Peers
 
-The command `peers` prints the peer list with one line per peer: the short form of its Peer ID, its flags, the address of its active connection, the round-trip time, the time since its last packet, the packets sent to it and received from it, the version and the height of its blockchain, and its client.
+The command `peers` prints the peer list with one line per peer: the short form of its Peer ID, its flags, the address of its active connection, the round-trip time, the time since its last packet, the packets sent to it and received from it, the version and the height of its blockchain, and its client. The flags F, 4 and 6 are the features that the peer reports: RELAY_FILE, IPv4_LISTEN and IPv6_LISTEN.
 
 ```
 4 peers: 2 root, 4 active, 0 passive, 1 behind NAT
 
 Peer ID     Flags  Address               RTT  Seen  Sent  Recv  Ver  Height  Client
-4a93e81d..  R      [IP]:112             85ms    8s     9    11    0       0  Peernet Root/Alpha 11/2026-12-10
-cfcc40cf..  N      [IP]:41665          358ms    8s     8    10    0       0  Peernet Cmd/Alpha 11/2026-12-10
+4a93e81d..  RF46   [IP]:112             85ms    8s     9    11    0       0  Peernet Root/Alpha 11/2026-12-10
+cfcc40cf..  N4     [IP]:41665          358ms    8s     8    10    0       0  Peernet Cmd/Alpha 11/2026-12-10
 
-R root peer   N behind NAT   P passive
+R root peer   N behind NAT   P passive   F relays files   4 listens on IPv4   6 listens on IPv6
 ```
 
-The command `peer` prints one peer with its full Peer ID and each of its connections: the status, the network adapter, the local and the remote address, the round-trip time, the time since the last packet in each direction, and the internal and external port that the peer reports.
+The command `peer` prints one peer with its full Peer ID, the features that it reports and each of its connections: the status, the network adapter, the local and the remote address, the round-trip time, the time since the last packet in each direction, and the internal and external port that the peer reports.
 
 ```
 peer 4a93
