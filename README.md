@@ -1,10 +1,14 @@
 # Peernet Command Line Client
 
+**[Download Peernet](https://github.com/PeernetOfficial/Cmd/releases)** for Windows, Linux and macOS.
+
 This is the command line client used for testing, debug and development purposes. It uses the [core library](https://github.com/PeernetOfficial/core). Check the core library for optional settings.
 
 This client can be used as root peer to help speed up discovery of peers and data.
 
 ## Compile
+
+Each [release](https://github.com/PeernetOfficial/Cmd/releases) has the executables for Windows, Linux and macOS, and the file `SHA256SUMS` with their hashes.
 
 Download the [latest version of Go](https://golang.org/dl/). To build:
 

@@ -36,6 +36,7 @@ Rules for AI agents working in this repository.
 | `File Search.go` | The console command `search <text>`: finds the files whose names have the keywords of the text and prints each one in a line with a number. The numbered results of a console, and the command `info <n>`, which prints one of them with its `peer://` URI. |
 | `File Download.go` | The console command `download <n \| URI>`: takes the file record of a search result or finds the one of a URI, downloads the file, prints the progress and writes the file to the download folder. |
 | `Debug.go`, `Debug empty.go` | `/debug` pprof endpoints, compiled only with `-tags debug`. |
+| `.github/workflows/release.yml` | The release workflow: a pushed tag builds the executables and attaches them to a draft release. |
 | `README.md` | Public documentation: build, use, config, web API, exit codes, firewall notes. |
 | `API.md` | The `/console` endpoint. |
 
@@ -72,7 +73,7 @@ go build -tags debug ./...
 
 All must be clean before a diff is shown. A changed command is then run for real: start the built binary, execute the command, and report the actual output. Changes that touch peer interaction are verified against a second running peer. `Config.yaml`, `data/` and binaries from test runs stay out of the repo (`.gitignore` covers `*.exe`, `*debug_bin`, `*.yaml`, `data/`, `.vscode`).
 
-Release builds: `go build -trimpath -ldflags "-s"` (see README for the Windows headless variant and code signing).
+Release builds: `go build -trimpath -ldflags "-s"` (see README for the Windows headless variant and code signing). A pushed tag starts `.github/workflows/release.yml`: it runs `go vet` and `go test`, builds the executables for Windows, Linux and macOS with `CGO_ENABLED=0`, and attaches them with `SHA256SUMS` to a draft release that has the version as title. The owner pushes the tag and publishes the draft. The tag is the version with `-` in place of the space and the slash (`Alpha-12-2026-12-28`).
 
 ## Git workflow
 
