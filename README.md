@@ -266,6 +266,8 @@ With the GeoLite2 City and the GeoLite2 ASN file of MaxMind, the commands `peers
 
 The files are read at the start of the client. GeoIP is on if both files are there. If one of them is missing, or is no database of its type, the client prints a line with the file at its start, and GeoIP is off.
 
+With GeoIP, the [web API](#web-api) has the location of a peer, its latitude and longitude, from the GeoLite2 City file.
+
 ### Blockchain cache
 
 The blockchain cache holds blocks of the blockchains of other peers. A blockchain is kept for one or more of the reasons below. Each reason is switched on or off in the `Config.yaml`, with the time in hours for which it keeps a blockchain. A time of 0 keeps it without an end. The blocks of a blockchain are deleted when its last reason has ended.

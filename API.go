@@ -1,6 +1,6 @@
 /*
 File Name:  API.go
-Copyright:  2021 Peernet Foundation s.r.o.
+Copyright:  2021 Kleissner Ventures Ltd
 Author:     Peter Kleissner
 */
 
@@ -39,7 +39,12 @@ func startAPI(backend *core.Backend, apiListen []string, apiKey uuid.UUID) {
 		return
 	}
 
-	api.InitGeoIPDatabase(backend.Config.GeoIPDatabase)
+	// With GeoIP, the web API reads the location of a peer from the GeoIP City file.
+	if geoIP != nil {
+		if err := api.InitGeoIPDatabase(config.GeoIPCity); err != nil {
+			backend.LogError("startAPI", "GeoIP City file '%s': %s\n", config.GeoIPCity, err.Error())
+		}
+	}
 
 	api.AllowKeyInParam = append(api.AllowKeyInParam, "/console")
 	api.Router.HandleFunc("/console", apiConsole(backend)).Methods("GET")
