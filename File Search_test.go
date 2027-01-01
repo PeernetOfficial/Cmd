@@ -334,6 +334,42 @@ func TestSearchResults(t *testing.T) {
 	message("1002", "\x1b[31mNo search result 1002.\x1b[0m The searches of this console printed the results 2 to 1001.\n")
 }
 
+// TestResultNumber tests the number of a search result in the argument of a command: it is written in digits, with or without a "#" before them.
+func TestResultNumber(t *testing.T) {
+	for _, test := range []struct {
+		argument string
+		number   string
+		valid    bool
+	}{
+		{"1", "1", true},
+		{"#1", "1", true},
+		{"0", "0", true},
+		{"#0", "0", true},
+		{"007", "007", true},
+		{"#007", "007", true},
+		{"1005", "1005", true},
+		{"#1005", "1005", true},
+		{"#99999999999999999999999", "99999999999999999999999", true},
+		{"", "", false},
+		{"#", "", false},
+		{"##1", "", false},
+		{"#1#", "", false},
+		{"1#", "", false},
+		{"# 1", "", false},
+		{"#1 2", "", false},
+		{"#-1", "", false},
+		{"#1x", "", false},
+		{"#x", "", false},
+		{"x", "", false},
+		{"-1", "", false},
+		{"peer://4f2a91c311111111111111111111111111111111111111111111111111111111/0/7d1e3f0a-52c4-4b8e-9a61-0c2f5e7d8b13", "", false},
+	} {
+		if number, valid := resultNumber(test.argument); valid != test.valid || (valid && number != test.number) {
+			t.Errorf("argument %q: number %q valid %t, expected %q %t", test.argument, number, valid, test.number, test.valid)
+		}
+	}
+}
+
 // TestConsoleCommandResults tests the commands that take the number of a search result, for the numbers and arguments that start no download.
 func TestConsoleCommandResults(t *testing.T) {
 	c, output := testConsole()
@@ -349,10 +385,16 @@ func TestConsoleCommandResults(t *testing.T) {
 
 	command("download 3", "No search result 3. No search of this console has printed a file.\n")
 	command("info 3", "No search result 3. No search of this console has printed a file.\n")
+	command("download #3", "No search result 3. No search of this console has printed a file.\n")
+	command("info #3", "No search result 3. No search of this console has printed a file.\n")
 	command("info", "Usage: info <n>\n")
 	command("info x", "Usage: info <n>\n")
 	command("info 1 2", "Usage: info <n>\n")
 	command("info -1", "Usage: info <n>\n")
+	command("info #", "Usage: info <n>\n")
+	command("info ##1", "Usage: info <n>\n")
+	command("info #x", "Usage: info <n>\n")
+	command("info # 1", "Usage: info <n>\n")
 
 	file := testSearchFile("Zebrafish handbook 2026.pdf", 300000)
 	file.ID = uuid.MustParse("7d1e3f0a-52c4-4b8e-9a61-0c2f5e7d8b13")
@@ -362,14 +404,22 @@ func TestConsoleCommandResults(t *testing.T) {
 	command("download 3", "No search result 3. The searches of this console printed the results 1 to 2.\n")
 	command("download 0", "No search result 0. The searches of this console printed the results 1 to 2.\n")
 	command("download 3x", "Invalid URI: URI: invalid Peer ID\n")
+	command("download #3", "No search result 3. The searches of this console printed the results 1 to 2.\n")
+	command("download #0", "No search result 0. The searches of this console printed the results 1 to 2.\n")
+	command("download #", "Invalid URI: URI: invalid Peer ID\n")
+	command("download ##1", "Invalid URI: URI: invalid Peer ID\n")
 	command("info 3", "No search result 3. The searches of this console printed the results 1 to 2.\n")
-	command("info 2", ""+
-		"Name       Zebrafish handbook 2026.pdf\n"+
-		"Size       300000 bytes (293 KB)\n"+
-		"Hash       abababababababababababababababababababababababababababababababab\n"+
-		"Publisher  4f2a91c311111111111111111111111111111111111111111111111111111111\n"+
-		"Block      14 of the blockchain in version 1\n"+
-		"URI        peer://4f2a91c311111111111111111111111111111111111111111111111111111111/0/7d1e3f0a-52c4-4b8e-9a61-0c2f5e7d8b13\n")
+	command("info #3", "No search result 3. The searches of this console printed the results 1 to 2.\n")
+
+	info := "" +
+		"Name       Zebrafish handbook 2026.pdf\n" +
+		"Size       300000 bytes (293 KB)\n" +
+		"Hash       abababababababababababababababababababababababababababababababab\n" +
+		"Publisher  4f2a91c311111111111111111111111111111111111111111111111111111111\n" +
+		"Block      14 of the blockchain in version 1\n" +
+		"URI        peer://4f2a91c311111111111111111111111111111111111111111111111111111111/0/7d1e3f0a-52c4-4b8e-9a61-0c2f5e7d8b13\n"
+	command("info 2", info)
+	command("info #2", info)
 }
 
 // TestTextResultInfo tests the text of the command info for a file record with every tag that it prints. Texts of the file record are printed without their control characters.

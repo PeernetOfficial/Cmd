@@ -54,6 +54,13 @@ func (c *console) resultAdd(result searchResult) (number uint64) {
 	return c.resultsDropped + uint64(len(c.results))
 }
 
+// resultNumber returns the number of a search result that the argument of a command names. It is written in digits, with or without a "#" before them.
+func resultNumber(argument string) (number string, valid bool) {
+	number = strings.TrimPrefix(argument, "#")
+
+	return number, number != "" && strings.Trim(number, "0123456789") == ""
+}
+
 // resultArgument returns the search result that the argument of a command names by its number. A number that names none is answered with a message.
 func (c *console) resultArgument(argument string) (result searchResult, valid bool) {
 	c.mutex.Lock()
