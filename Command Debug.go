@@ -58,7 +58,7 @@ func debugCmdConnect(c *console, publicKey ed25519.PublicKey) {
 	} else {
 		fmt.Fprintf(output, "* Connections:\n")
 		row := peerRowOf(peer, time.Now())
-		fmt.Fprint(output, c.textConnections(row.connections))
+		fmt.Fprint(output, c.textConnections(row.connections, geoIP != nil))
 	}
 
 	// ping via all connections TODO

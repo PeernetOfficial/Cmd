@@ -102,9 +102,12 @@ func testPeerRows() []peerRow {
 			sent: 10, received: 12, client: "Peernet Root/Alpha 11/2026-12-10", geo: geoRecord{country: "NL", city: "Amsterdam", asNumber: 64496, organization: "Example Network B.V."}},
 		{publicKey: testPeerID([]byte{0xcf, 0xcc, 0x40, 0xcf}, 0x77), nat: true, active: true, features: 1 << protocol.FeatureIPv4Listen, address: "198.51.100.22:41665", rtt: 360400 * time.Microsecond, seen: 59 * time.Second,
 			sent: 9, received: 11, client: "Peernet Cmd/Alpha 11/2026-12-10", geo: geoRecord{country: "DE", asNumber: 64511, organization: "Example Telecommunications Holding B.V."}, connections: []connectionRow{
-				{status: core.ConnectionActive, adapter: "WAN", local: "192.0.2.231:112", remote: "198.51.100.22:41665", rtt: 360400 * time.Microsecond, lastIn: 2 * time.Second, lastOut: 3 * time.Minute, portInternal: 58546},
-				{status: core.ConnectionInactive, adapter: "WAN", local: "192.0.2.231:112", remote: "198.51.100.22:112", lastIn: -1, lastOut: 50 * time.Hour, portExternal: 112},
-				{status: core.ConnectionRemoved, adapter: "Ethernet 2", local: "[2001:db8::12]:112", remote: "[2001:db8:77::9]:112", rtt: time.Millisecond, lastIn: 0, lastOut: -1, portInternal: 112, portExternal: 40112},
+				{status: core.ConnectionActive, adapter: "WAN", local: "192.0.2.231:112", remote: "198.51.100.22:41665", rtt: 360400 * time.Microsecond, lastIn: 2 * time.Second, lastOut: 3 * time.Minute, portInternal: 58546,
+					geo: geoRecord{country: "DE", subdivision: "Hesse", asNumber: 64511, organization: "Example Telecommunications Holding B.V."}},
+				{status: core.ConnectionInactive, adapter: "WAN", local: "192.0.2.231:112", remote: "198.51.100.22:112", lastIn: -1, lastOut: 50 * time.Hour, portExternal: 112,
+					geo: geoRecord{country: "D\x07", subdivision: "Hesse\x1b[2J", city: "Frankfurt\r\nam Main", asNumber: 64511, organization: "Évil\x1b[2J Net\r\n"}},
+				{status: core.ConnectionRemoved, adapter: "Ethernet 2", local: "[2001:db8::12]:112", remote: "[2001:db8:77::9]:112", rtt: time.Millisecond, lastIn: 0, lastOut: -1, portInternal: 112, portExternal: 40112,
+					geo: geoRecord{city: "Zürich"}},
 			}},
 		{publicKey: testPeerID([]byte{0x9b, 0xe0, 0x1d, 0x77}, 0x22), root: true, nat: true, active: true, features: 1 << protocol.FeatureIPv6Listen, address: "[2001:db8:77::9]:112", rtt: 1203 * time.Millisecond, seen: 725 * time.Second,
 			sent: 48, received: 51, version: 2, height: 118, client: "Evil\x1b[2J Client\r\n", geo: geoRecord{country: "C\x07", city: "Zürich\x1b[2J", asNumber: 4200000000, organization: "Évil\x1b[2J Net\r\n"}},
@@ -313,7 +316,7 @@ func TestTextPeer(t *testing.T) {
 		line("removed", "Ethernet 2", "[2001:db8::12]:112", "[2001:db8:77::9]:112", "1ms", "0s ago", "-", "112 / 40112"),
 	}
 
-	testLines(t, "peer with connections", strings.Split(strings.TrimSuffix(c.textPeer(&peers[1]), "\n"), "\n"), expected)
+	testLines(t, "peer with connections", strings.Split(strings.TrimSuffix(c.textPeer(&peers[1], false), "\n"), "\n"), expected)
 
 	expected = []string{
 		"Peer ID     9be01d7722222222222222222222222222222222222222222222222222222222",
@@ -326,7 +329,7 @@ func TestTextPeer(t *testing.T) {
 		"No connections.",
 	}
 
-	testLines(t, "peer without connections", strings.Split(strings.TrimSuffix(c.textPeer(&peers[2]), "\n"), "\n"), expected)
+	testLines(t, "peer without connections", strings.Split(strings.TrimSuffix(c.textPeer(&peers[2], false), "\n"), "\n"), expected)
 
 	expected = []string{
 		"Peer ID     5e2f900b44444444444444444444444444444444444444444444444444444444",
@@ -341,22 +344,22 @@ func TestTextPeer(t *testing.T) {
 		"9be01d77..  1m ago      2     2",
 	}
 
-	testLines(t, "peer via relays", strings.Split(strings.TrimSuffix(c.textPeer(&peers[4]), "\n"), "\n"), expected)
+	testLines(t, "peer via relays", strings.Split(strings.TrimSuffix(c.textPeer(&peers[4], false), "\n"), "\n"), expected)
 
-	if lines := strings.Split(c.textPeer(&peers[3]), "\n"); lines[2] != "Flags       behind NAT, passive" {
+	if lines := strings.Split(c.textPeer(&peers[3], false), "\n"); lines[2] != "Flags       behind NAT, passive" {
 		t.Errorf("flags of a passive peer: %q", lines[2])
 	}
-	if lines := strings.Split(c.textPeer(&peerRow{publicKey: peers[0].publicKey, active: true}), "\n"); lines[2] != "Flags       none" || lines[3] != "Features    none" {
+	if lines := strings.Split(c.textPeer(&peerRow{publicKey: peers[0].publicKey, active: true}, false), "\n"); lines[2] != "Flags       none" || lines[3] != "Features    none" {
 		t.Errorf("flags and features of a peer without one: %q, %q", lines[2], lines[3])
 	}
-	if lines := strings.Split(c.textPeer(&peers[0]), "\n"); lines[3] != "Features    IPv4_LISTEN, IPv6_LISTEN, RELAY_FILE" {
+	if lines := strings.Split(c.textPeer(&peers[0], false), "\n"); lines[3] != "Features    IPv4_LISTEN, IPv6_LISTEN, RELAY_FILE" {
 		t.Errorf("features of a peer that reports each one: %q", lines[3])
 	}
 
 	// A console with colour.
 	c, _ = testConsoleStyle(consoleStyle{colour: true})
 
-	text := c.textPeer(&peers[1])
+	text := c.textPeer(&peers[1], false)
 	for _, part := range []string{
 		"\x1b[90mStatus    Adapter ",
 		"\n\x1b[32mactive  \x1b[0m  WAN ",
@@ -367,11 +370,55 @@ func TestTextPeer(t *testing.T) {
 			t.Errorf("peer with colour: %q is not in %q", part, text)
 		}
 	}
-	if lines := strings.Split(c.textPeer(&peers[3]), "\n"); lines[2] != "Flags       behind NAT, \x1b[33mpassive\x1b[0m" {
+	if lines := strings.Split(c.textPeer(&peers[3], false), "\n"); lines[2] != "Flags       behind NAT, \x1b[33mpassive\x1b[0m" {
 		t.Errorf("flags of a passive peer with colour: %q", lines[2])
 	}
-	if lines := strings.Split(c.textPeer(&peers[4]), "\n"); lines[2] != "Flags       via relay" || lines[7] != "\x1b[90mRelay       Last in  Sent  Recv\x1b[0m" || lines[8] != "\x1b[90m4a93e81d..\x1b[0m  3s ago      5     6" {
+	if lines := strings.Split(c.textPeer(&peers[4], false), "\n"); lines[2] != "Flags       via relay" || lines[7] != "\x1b[90mRelay       Last in  Sent  Recv\x1b[0m" || lines[8] != "\x1b[90m4a93e81d..\x1b[0m  3s ago      5     6" {
 		t.Errorf("peer via relays with colour: %q, %q, %q", lines[2], lines[7], lines[8])
+	}
+}
+
+// TestTextPeerGeoIP tests the text of the command peer with GeoIP: each connection has the country, its subdivision, the city, the AS and the ISP with its full name at its end.
+// A value that the GeoIP files lack is the text for no value, and no control character of a value reaches the output. A peer that is reached via a relay has the table of its relays as it is.
+func TestTextPeerGeoIP(t *testing.T) {
+	c, _ := testConsole()
+	peers := testPeerRows()
+
+	line := func(cells ...any) string {
+		return fmt.Sprintf("%-8s  %-10s  %-18s  %-20s  %5s  %-7s  %-8s  %-14s  %-7s  %-11s  %-18s  %-7s  %s", cells...)
+	}
+
+	expected := []string{
+		"Peer ID     cfcc40cf77777777777777777777777777777777777777777777777777777777",
+		"Client      Peernet Cmd/Alpha 11/2026-12-10",
+		"Flags       behind NAT",
+		"Features    IPv4_LISTEN",
+		"Blockchain  version 0, height 0",
+		"Packets     9 sent, 11 received",
+		"",
+		line("Status", "Adapter", "Local", "Remote", "RTT", "Last in", "Last out", "Port int / ext", "Country", "Subdivision", "City", "AS", "ISP"),
+		line("active", "WAN", "192.0.2.231:112", "198.51.100.22:41665", "360ms", "2s ago", "3m ago", "58546 / -", "DE", "Hesse", "-", "AS64511", "Example Telecommunications Holding B.V."),
+		line("inactive", "WAN", "192.0.2.231:112", "198.51.100.22:112", "-", "-", "2d ago", "- / 112", "D_", "Hesse_[2J", "Frankfurt__am Main", "AS64511", "Évil_[2J Net__"),
+		line("removed", "Ethernet 2", "[2001:db8::12]:112", "[2001:db8:77::9]:112", "1ms", "0s ago", "-", "112 / 40112", "-", "-", "Zürich", "-", "-"),
+	}
+
+	testLines(t, "peer with connections", strings.Split(strings.TrimSuffix(c.textPeer(&peers[1], true), "\n"), "\n"), expected)
+
+	if lines := strings.Split(c.textPeer(&peers[2], true), "\n"); lines[7] != "No connections." {
+		t.Errorf("peer without connections: %q", lines[7])
+	}
+	if text := c.textPeer(&peers[4], true); text != c.textPeer(&peers[4], false) {
+		t.Errorf("peer via relays: %q", text)
+	}
+
+	// A console with colour and Unicode characters: the columns of GeoIP have no colour, and the text for no value is a Unicode character.
+	c, _ = testConsoleStyle(consoleStyle{colour: true, glyphs: true})
+
+	lines := strings.Split(c.textPeer(&peers[1], true), "\n")
+	if !strings.HasSuffix(lines[7], "  Port int / ext  Country  Subdivision  City                AS       ISP\x1b[0m") ||
+		!strings.HasSuffix(lines[8], "  58546 / —       DE       Hesse        —                   AS64511  Example Telecommunications Holding B.V.") ||
+		!strings.HasSuffix(lines[10], "  112 / 40112     —        —            Zürich              —        —") {
+		t.Errorf("peer with colour: %q, %q, %q", lines[7], lines[8], lines[10])
 	}
 }
 

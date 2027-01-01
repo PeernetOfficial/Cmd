@@ -3,7 +3,7 @@ File Name:  GeoIP.go
 Copyright:  2027 Kleissner Ventures Ltd
 Author:     Peter Kleissner
 
-GeoIP information of an IP address: its country, its city, and the autonomous system (AS) with the organization that it belongs to.
+GeoIP information of an IP address: its country, the subdivision of the country, its city, and the autonomous system (AS) with the organization that it belongs to.
 It is read from the GeoLite2 City and GeoLite2 ASN databases of MaxMind, which the user downloads from https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/.
 */
 
@@ -41,6 +41,7 @@ type geoIPFiles struct {
 // geoRecord is what the GeoIP files hold for an IP address. A value that they lack is empty or 0.
 type geoRecord struct {
 	country      string // Country as its 2-letter code.
+	subdivision  string // Name of the largest subdivision of the country in English, like a state or a region.
 	city         string // Name of the city in English.
 	asNumber     uint32 // Number of the autonomous system.
 	organization string // Organization that the autonomous system belongs to: the name of the network operator.
@@ -121,6 +122,9 @@ func (files *geoIPFiles) lookup(ip net.IP) (record geoRecord) {
 		return err
 	}); err == nil {
 		record.country = city.Country.ISOCode
+		if len(city.Subdivisions) > 0 {
+			record.subdivision = city.Subdivisions[0].Names["en"]
+		}
 		record.city = city.City.Names["en"]
 	} else if !errors.Is(err, geoip2.ErrNotFound) {
 		files.cityLog.Do(func() { files.log("geoIPFiles.lookup", "lookup in the file '%s': %s\n", files.fileCity, err.Error()) })

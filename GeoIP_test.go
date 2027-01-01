@@ -175,6 +175,10 @@ func testGeoIPCity() []byte {
 		"2001:db8::/32": map[string]any{
 			"city":    map[string]any{"names": map[string]any{"en": "Zürich"}},
 			"country": map[string]any{"iso_code": "CH", "names": map[string]any{"en": "Switzerland"}},
+			"subdivisions": []any{
+				map[string]any{"iso_code": "ZH", "names": map[string]any{"de": "Zürich (de)", "en": "Zurich"}},
+				map[string]any{"iso_code": "112", "names": map[string]any{"en": "Zurich District"}},
+			},
 		},
 	})
 }
@@ -269,7 +273,7 @@ func TestGeoIPOpen(t *testing.T) {
 	}
 }
 
-// TestGeoIPLookup tests the lookup of an IP address in the GeoIP files: the country, the city, and the autonomous system with its organization.
+// TestGeoIPLookup tests the lookup of an IP address in the GeoIP files: the country, its largest subdivision, the city, and the autonomous system with its organization.
 // An address without a record in a file has none of its values, and a record has the values that it holds.
 func TestGeoIPLookup(t *testing.T) {
 	files, problems, _, _, logged := testGeoIPOpen(t, testGeoIPCity(), testGeoIPASN())
@@ -281,14 +285,14 @@ func TestGeoIPLookup(t *testing.T) {
 		ip       string
 		expected geoRecord
 	}{
-		{"192.0.2.1", geoRecord{country: "NL", city: "Amsterdam", asNumber: 64496, organization: "Example Network B.V."}},
-		{"192.0.2.255", geoRecord{country: "NL", city: "Amsterdam", asNumber: 64496, organization: "Example Network B.V."}},
-		{"::ffff:192.0.2.1", geoRecord{country: "NL", city: "Amsterdam", asNumber: 64496, organization: "Example Network B.V."}},
+		{"192.0.2.1", geoRecord{country: "NL", subdivision: "North Holland", city: "Amsterdam", asNumber: 64496, organization: "Example Network B.V."}},
+		{"192.0.2.255", geoRecord{country: "NL", subdivision: "North Holland", city: "Amsterdam", asNumber: 64496, organization: "Example Network B.V."}},
+		{"::ffff:192.0.2.1", geoRecord{country: "NL", subdivision: "North Holland", city: "Amsterdam", asNumber: 64496, organization: "Example Network B.V."}},
 		{"192.0.3.0", geoRecord{}},
 		{"198.51.100.5", geoRecord{country: "DE"}}, // A record without a city, and no record in the ASN file.
 		{"198.51.100.200", geoRecord{}},            // The network is the lower half.
-		{"203.0.113.9", geoRecord{asNumber: 64511, organization: "Example Telecommunications Holding B.V."}}, // A record with the country that the network is registered in only.
-		{"2001:db8::1", geoRecord{country: "CH", city: "Zürich", asNumber: 4200000000, organization: "Example Carrier AG"}},
+		{"203.0.113.9", geoRecord{asNumber: 64511, organization: "Example Telecommunications Holding B.V."}},                                       // A record with the country that the network is registered in only.
+		{"2001:db8::1", geoRecord{country: "CH", subdivision: "Zurich", city: "Zürich", asNumber: 4200000000, organization: "Example Carrier AG"}}, // A record with two subdivisions.
 		{"2001:db9::1", geoRecord{}},
 		{"10.1.2.3", geoRecord{}},
 		{"127.0.0.1", geoRecord{}},

@@ -96,7 +96,7 @@ Peer ID     Flags  Address       RTT  Seen  Sent  Recv  Ver  Height  Client     
 cfcc40cf..  N4     [IP]:41665  358ms    8s     8    10    0       0  Peernet Cmd/Alpha 12/2026-12-28   DE       Frankfurt am Main  AS16509  Amazon.com, Inc.
 ```
 
-The command `peer` prints one peer with its full Peer ID, the features that it reports and each of its connections: the status, the network adapter, the local and the remote address, the round-trip time, the time since the last packet in each direction, and the internal and external port that the peer reports. For a peer that is reached via a relay it prints each of its relays in place of the connections: the relay, the time since the last packet from the peer through it, and the packets sent and received through it.
+The command `peer` prints one peer with its full Peer ID, the features that it reports and each of its connections: the status, the network adapter, the local and the remote address, the round-trip time, the time since the last packet in each direction, and the internal and external port that the peer reports. With the [GeoIP](#geoip) files, each connection has the country, its subdivision, the city, the AS and the ISP with its full name, for the address of the peer on that connection. For a peer that is reached via a relay it prints each of its relays in place of the connections: the relay, the time since the last packet from the peer through it, and the packets sent and received through it.
 
 ```
 peer 4a93
@@ -262,7 +262,7 @@ GeoIPASN:         "data/geoip/GeoLite2-ASN.mmdb"    # GeoLite2 ASN file, see Geo
 
 ### GeoIP
 
-With the GeoLite2 City and the GeoLite2 ASN file of MaxMind, the command `peers` prints the country, the city, the autonomous system and the ISP of each peer. Download the two files from [MaxMind](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/) and put them into the folder `data/geoip`, or set their paths with the settings `GeoIPCity` and `GeoIPASN` in the `Config.yaml`.
+With the GeoLite2 City and the GeoLite2 ASN file of MaxMind, the commands `peers` and `peer` print the country, the city, the autonomous system and the ISP of the address of a peer. Download the two files from [MaxMind](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/) and put them into the folder `data/geoip`, or set their paths with the settings `GeoIPCity` and `GeoIPASN` in the `Config.yaml`.
 
 The files are read at the start of the client. GeoIP is on if both files are there. If one of them is missing, or is no database of its type, the client prints a line with the file at its start, and GeoIP is off.
 
