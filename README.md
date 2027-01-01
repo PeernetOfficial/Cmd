@@ -88,6 +88,14 @@ cfcc40cf..  N4     [IP]:41665          358ms    8s     8    10    0       0  Pee
 R root peer   N behind NAT   P passive   T via relay   F relays files   4 listens on IPv4   6 listens on IPv6
 ```
 
+With the [GeoIP](#geoip) files, each line has four more columns for its address: the country as its 2-letter code, the city, the number of the autonomous system (AS) and the ISP. The ISP is the organization that the AS belongs to, cut at 24 characters. A column has `-` for an address that the files hold no value for, and for a peer that is reached via a relay.
+
+```
+Peer ID     Flags  Address       RTT  Seen  Sent  Recv  Ver  Height  Client                            Country  City               AS       ISP
+4a93e81d..  RF46   [IP]:112     85ms    8s     9    11    0       0  Peernet Root/Alpha 12/2026-12-28  NL       Amsterdam          AS14061  DigitalOcean, LLC
+cfcc40cf..  N4     [IP]:41665  358ms    8s     8    10    0       0  Peernet Cmd/Alpha 12/2026-12-28   DE       Frankfurt am Main  AS16509  Amazon.com, Inc.
+```
+
 The command `peer` prints one peer with its full Peer ID, the features that it reports and each of its connections: the status, the network adapter, the local and the remote address, the round-trip time, the time since the last packet in each direction, and the internal and external port that the peer reports. For a peer that is reached via a relay it prints each of its relays in place of the connections: the relay, the time since the last packet from the peer through it, and the packets sent and received through it.
 
 ```
@@ -248,7 +256,15 @@ BlockchainMain:   "data/blockchain main/"       # Blockchain main stores the end
 BlockchainGlobal: "data/blockchain global/"     # Blockchain global stores blockchain data from global users.
 WarehouseMain:    "data/warehouse main/"        # Warehouse main stores the actual data of files shared by the end-user.
 DownloadFolder:   "Downloads"                   # Download folder. The command download writes the files to it.
+GeoIPCity:        "data/geoip/GeoLite2-City.mmdb"   # GeoLite2 City file, see GeoIP.
+GeoIPASN:         "data/geoip/GeoLite2-ASN.mmdb"    # GeoLite2 ASN file, see GeoIP.
 ```
+
+### GeoIP
+
+With the GeoLite2 City and the GeoLite2 ASN file of MaxMind, the command `peers` prints the country, the city, the autonomous system and the ISP of each peer. Download the two files from [MaxMind](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/) and put them into the folder `data/geoip`, or set their paths with the settings `GeoIPCity` and `GeoIPASN` in the `Config.yaml`.
+
+The files are read at the start of the client. GeoIP is on if both files are there. If one of them is missing, or is no database of its type, the client prints a line with the file at its start, and GeoIP is off.
 
 ### Blockchain cache
 

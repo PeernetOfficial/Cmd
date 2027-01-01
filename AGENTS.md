@@ -28,6 +28,7 @@ Rules for AI agents working in this repository.
 | `Command Debug.go` | Debug console commands (connect, watch, bucket refresh, probe transfer). |
 | `API.go` | Local web API on top of core's `webapi`: `/console` websocket and `/shutdown`. |
 | `Peers.go` | The console commands `peers` and `peer <peer>`: the peer list with one line per peer, and one peer with its connections. |
+| `GeoIP.go` | The GeoIP files: the settings with their paths, how the files are opened at the start, and the lookup of the country, the city and the autonomous system of an IP address. |
 | `Transfers.go` | The console commands `transfers` and `transfers all`: the files and blocks that are transferred now, and each transfer with its packet counters. |
 | `Status.go` | The console commands `status` and `net`, and the text of a table with columns as wide as their cells. |
 | `Progress.go` | The lines of a download and an upload: one layout for both, the texts of sizes, speeds and times, and the rule for when a line of progress is printed. |

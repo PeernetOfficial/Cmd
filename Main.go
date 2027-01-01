@@ -33,6 +33,10 @@ var config struct {
 
 	// Download settings
 	DownloadFolder string `yaml:"DownloadFolder"` // Folder that the files of the command download are written to.
+
+	// GeoIP settings
+	GeoIPCity string `yaml:"GeoIPCity"` // GeoLite2 City file. The country and the city of an IP address are read from it.
+	GeoIPASN  string `yaml:"GeoIPASN"`  // GeoLite2 ASN file. The autonomous system of an IP address and its organization are read from it.
 }
 
 func main() {
@@ -52,6 +56,8 @@ func main() {
 
 	// The settings of the client that a config file does not name keep the values set here.
 	config.DownloadFolder = downloadFolderDefault
+	config.GeoIPCity = geoIPCityDefault
+	config.GeoIPASN = geoIPASNDefault
 
 	backend, status, err := core.Init(userAgent, configFile, filters, &config)
 
@@ -80,6 +86,11 @@ func main() {
 	// The console of the terminal that the client was started in. What core prints for the user is written through it.
 	c := newConsole(backend, os.Stdout, terminalStyle(os.Stdout, os.Stdin))
 	backend.Stdout.Subscribe(c.output)
+
+	// The GeoIP files are opened once. GeoIP is off if there is a problem with a file.
+	var problems []string
+	geoIP, problems = geoIPOpen(config.GeoIPCity, config.GeoIPASN, backend.LogError)
+	fmt.Fprint(c.output, c.textGeoIPOff(problems))
 
 	apiListen, apiKey, watchPID := parseCmdParams()
 	startAPI(backend, apiListen, apiKey)
