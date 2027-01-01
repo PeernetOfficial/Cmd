@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/PeernetOfficial/core"
 	"github.com/PeernetOfficial/core/protocol"
@@ -36,6 +37,7 @@ type peerRow struct {
 	version   uint64        // Version of its blockchain.
 	height    uint64        // Height of its blockchain.
 	client    string        // User Agent that the peer reports.
+	geo       geoRecord     // GeoIP information of the address.
 
 	connections []connectionRow
 
@@ -62,6 +64,7 @@ type connectionRow struct {
 	lastOut      time.Duration // Time since the last packet to the peer. Negative if none was sent.
 	portInternal uint16        // Listen port that the peer reports. 0 if it has reported none yet.
 	portExternal uint16        // External port that the peer reports. 0 if the peer does not know it.
+	geo          geoRecord     // GeoIP information of the address of the peer.
 }
 
 // since returns the time from the moment to now, and a negative time for a moment that is not set.
@@ -82,7 +85,8 @@ func peerRowOf(peer *core.PeerInfo, now time.Time) (row peerRow) {
 		listen, _, _, _, _ := connection.Network.GetListen()
 
 		row.connections = append(row.connections, connectionRow{status: connection.Status, adapter: connection.Network.GetAdapterName(), local: listen.String(), remote: addressToA(connection.Address),
-			rtt: connection.RoundTripTime, lastIn: since(connection.LastPacketIn, now), lastOut: since(connection.LastPacketOut, now), portInternal: connection.PortInternal, portExternal: connection.PortExternal})
+			rtt: connection.RoundTripTime, lastIn: since(connection.LastPacketIn, now), lastOut: since(connection.LastPacketOut, now), portInternal: connection.PortInternal, portExternal: connection.PortExternal,
+			geo: geoIP.lookup(connection.Address.IP)})
 	}
 
 	// The connections of a network adapter stand together, the active ones first.
@@ -96,6 +100,7 @@ func peerRowOf(peer *core.PeerInfo, now time.Time) (row peerRow) {
 	for _, connection := range row.connections {
 		if connection.status == core.ConnectionActive && row.address == "" {
 			row.address = connection.remote
+			row.geo = connection.geo
 		}
 		if connection.lastIn >= 0 && (row.seen < 0 || connection.lastIn < row.seen) {
 			row.seen = connection.lastIn
@@ -156,6 +161,52 @@ func (c *console) textRTT(rtt time.Duration) string {
 	}
 
 	return rtt.Round(time.Millisecond).String()
+}
+
+// textOrNone returns the text, and the text for no value for an empty one.
+func (c *console) textOrNone(text string) string {
+	if text == "" {
+		return c.textNone()
+	}
+
+	return text
+}
+
+// textCut returns the text in at most the count of characters: a longer text is cut, and the sign that it is cut stands at its end.
+func (c *console) textCut(text string, count int) string {
+	if utf8.RuneCountInString(text) <= count {
+		return text
+	}
+
+	sign := c.glyph("…", "..")
+
+	return string([]rune(text)[:count-utf8.RuneCountInString(sign)]) + sign
+}
+
+// textAS returns an autonomous system as text: AS and its number. It is empty for the number 0, which is no autonomous system.
+func textAS(number uint32) string {
+	if number == 0 {
+		return ""
+	}
+
+	return "AS" + strconv.FormatUint(uint64(number), 10)
+}
+
+// ispLength is the highest count of characters of an ISP in the peer list.
+const ispLength = 24
+
+// textGeoIP returns the GeoIP information of an address as the cells of a line of the command peers: the country, the city, the AS and the ISP.
+// The ISP is the organization that the AS belongs to, cut to ispLength characters. The values come from the GeoIP files: no control character of them reaches the output.
+func (c *console) textGeoIP(geo *geoRecord) []string {
+	return []string{c.textOrNone(textPrintable(geo.country)), c.textOrNone(textPrintable(geo.city)), c.textOrNone(textAS(geo.asNumber)),
+		c.textOrNone(c.textCut(textPrintable(geo.organization), ispLength))}
+}
+
+// textGeoIPFull returns the GeoIP information of an address as the cells of a line of the command peer: the country, its subdivision, the city, the AS and the ISP with its full name.
+// The values come from the GeoIP files: no control character of them reaches the output.
+func (c *console) textGeoIPFull(geo *geoRecord) []string {
+	return []string{c.textOrNone(textPrintable(geo.country)), c.textOrNone(textPrintable(geo.subdivision)), c.textOrNone(textPrintable(geo.city)), c.textOrNone(textAS(geo.asNumber)),
+		c.textOrNone(textPrintable(geo.organization))}
 }
 
 // textPeerFlags returns the flags of a peer as letters: R for a root peer, N for one behind a NAT, P for a passive one, T for one that is reached via a relay,
@@ -219,8 +270,9 @@ func (c *console) textRelays(relays []relayRow) (text string) {
 }
 
 // textPeers returns the text of the command peers: the counts of the peers by kind, and a table with one line per peer. A peer that is reached via a relay has its relays in place of an address.
+// With GeoIP, each line has the country, the city, the AS and the ISP of its address at its end.
 // The User Agent comes from the peer: no control character of it reaches the output.
-func (c *console) textPeers(peers []peerRow) (text string) {
+func (c *console) textPeers(peers []peerRow, withGeoIP bool) (text string) {
 	if len(peers) == 0 {
 		return "No peers.\n"
 	}
@@ -242,8 +294,13 @@ func (c *console) textPeers(peers []peerRow) (text string) {
 			address = c.textNone()
 		}
 
-		rows = append(rows, []string{c.textPeerShort(peer.publicKey), textPeerFlags(peer), address, c.textRTT(peer.rtt), c.textAgeOrNone(peer.seen, ""),
-			strconv.FormatUint(peer.sent, 10), strconv.FormatUint(peer.received, 10), strconv.FormatUint(peer.version, 10), strconv.FormatUint(peer.height, 10), textPrintable(peer.client)})
+		row := []string{c.textPeerShort(peer.publicKey), textPeerFlags(peer), address, c.textRTT(peer.rtt), c.textAgeOrNone(peer.seen, ""),
+			strconv.FormatUint(peer.sent, 10), strconv.FormatUint(peer.received, 10), strconv.FormatUint(peer.version, 10), strconv.FormatUint(peer.height, 10), textPrintable(peer.client)}
+		if withGeoIP {
+			row = append(row, c.textGeoIP(&peer.geo)...)
+		}
+
+		rows = append(rows, row)
 	}
 
 	if counts.total == 1 {
@@ -252,7 +309,12 @@ func (c *console) textPeers(peers []peerRow) (text string) {
 		text = fmt.Sprintf("%d peers: %s\n\n", counts.total, c.textPeerKinds(counts))
 	}
 
-	text += c.textTable([]string{"Peer ID", "Flags", "Address", "RTT", "Seen", "Sent", "Recv", "Ver", "Height", "Client"}, rows, []int{3, 4, 5, 6, 7, 8}, func(column int, cell string) string {
+	head := []string{"Peer ID", "Flags", "Address", "RTT", "Seen", "Sent", "Recv", "Ver", "Height", "Client"}
+	if withGeoIP {
+		head = append(head, "Country", "City", "AS", "ISP")
+	}
+
+	text += c.textTable(head, rows, []int{3, 4, 5, 6, 7, 8}, func(column int, cell string) string {
 		switch column {
 		case 0:
 			return c.colour(colourGrey, cell)
@@ -268,7 +330,8 @@ func (c *console) textPeers(peers []peerRow) (text string) {
 }
 
 // textPeer returns the text of the command peer: one peer of the peer list with its connections, or one of the relayed peer list with its relays.
-func (c *console) textPeer(peer *peerRow) (text string) {
+// With GeoIP, each connection has the GeoIP information of the address of the peer.
+func (c *console) textPeer(peer *peerRow, withGeoIP bool) (text string) {
 	var flags []string
 	if peer.root {
 		flags = append(flags, "root peer")
@@ -300,7 +363,7 @@ func (c *console) textPeer(peer *peerRow) (text string) {
 		return text + "No connections.\n"
 	}
 
-	return text + c.textConnections(peer.connections)
+	return text + c.textConnections(peer.connections, withGeoIP)
 }
 
 // textRelaysTable returns the table of the relays that a peer is reached through: the time since the last packet from the peer through each, and the packets sent and received through it.
@@ -319,11 +382,13 @@ func (c *console) textRelaysTable(relays []relayRow) string {
 	})
 }
 
-// textConnections returns the table of the connections to a peer.
-func (c *console) textConnections(connections []connectionRow) string {
+// textConnections returns the table of the connections to a peer. With GeoIP, each line has the country, its subdivision, the city, the AS and the ISP of the address of the peer at its end.
+func (c *console) textConnections(connections []connectionRow, withGeoIP bool) string {
 	var rows [][]string
 
-	for _, connection := range connections {
+	for n := range connections {
+		connection := &connections[n]
+
 		ports := c.textNone()
 		if connection.portInternal > 0 {
 			ports = strconv.Itoa(int(connection.portInternal))
@@ -334,11 +399,21 @@ func (c *console) textConnections(connections []connectionRow) string {
 			ports += " / " + c.textNone()
 		}
 
-		rows = append(rows, []string{connectionStatusToA(connection.status), connection.adapter, connection.local, connection.remote, c.textRTT(connection.rtt),
-			c.textAgeOrNone(connection.lastIn, " ago"), c.textAgeOrNone(connection.lastOut, " ago"), ports})
+		row := []string{connectionStatusToA(connection.status), connection.adapter, connection.local, connection.remote, c.textRTT(connection.rtt),
+			c.textAgeOrNone(connection.lastIn, " ago"), c.textAgeOrNone(connection.lastOut, " ago"), ports}
+		if withGeoIP {
+			row = append(row, c.textGeoIPFull(&connection.geo)...)
+		}
+
+		rows = append(rows, row)
 	}
 
-	return c.textTable([]string{"Status", "Adapter", "Local", "Remote", "RTT", "Last in", "Last out", "Port int / ext"}, rows, []int{4}, func(column int, cell string) string {
+	head := []string{"Status", "Adapter", "Local", "Remote", "RTT", "Last in", "Last out", "Port int / ext"}
+	if withGeoIP {
+		head = append(head, "Country", "Subdivision", "City", "AS", "ISP")
+	}
+
+	return c.textTable(head, rows, []int{4}, func(column int, cell string) string {
 		if column != 0 {
 			return cell
 		}
@@ -370,7 +445,7 @@ func (c *console) peers() {
 		rows = append(rows, peerRowRelayed(relays, now))
 	}
 
-	fmt.Fprint(c.output, c.textPeers(rows))
+	fmt.Fprint(c.output, c.textPeers(rows, geoIP != nil))
 }
 
 // peer prints one peer of the peer list or of the relayed peer list, which the argument names.
@@ -389,10 +464,10 @@ func (c *console) peer(argument string) {
 
 	if peer := c.backend.PeerlistLookup(publicKey); peer != nil {
 		row := peerRowOf(peer, now)
-		fmt.Fprint(c.output, c.textPeer(&row))
+		fmt.Fprint(c.output, c.textPeer(&row, geoIP != nil))
 	} else if relays := c.backend.PeerlistRelayedLookup(publicKey); len(relays) > 0 {
 		row := peerRowRelayed(relays, now)
-		fmt.Fprint(c.output, c.textPeer(&row))
+		fmt.Fprint(c.output, c.textPeer(&row, geoIP != nil))
 	} else {
 		fmt.Fprintf(c.output, "%s\n", c.colour(colourRed, "The peer is not in the peer list."))
 	}
