@@ -103,9 +103,9 @@ func testPeerRows() []peerRow {
 		{publicKey: testPeerID([]byte{0xcf, 0xcc, 0x40, 0xcf}, 0x77), nat: true, active: true, features: 1 << protocol.FeatureIPv4Listen, address: "198.51.100.22:41665", rtt: 360400 * time.Microsecond, seen: 59 * time.Second,
 			sent: 9, received: 11, client: "Peernet Cmd/Alpha 11/2026-12-10", geo: geoRecord{country: "DE", asNumber: 64511, organization: "Example Telecommunications Holding B.V."}, connections: []connectionRow{
 				{status: core.ConnectionActive, adapter: "WAN", local: "192.0.2.231:112", remote: "198.51.100.22:41665", rtt: 360400 * time.Microsecond, lastIn: 2 * time.Second, lastOut: 3 * time.Minute, portInternal: 58546,
-					geo: geoRecord{country: "DE", subdivision: "Hesse", asNumber: 64511, organization: "Example Telecommunications Holding B.V."}},
+					geo: geoRecord{country: "DE", asNumber: 64511, organization: "Example Telecommunications Holding B.V."}},
 				{status: core.ConnectionInactive, adapter: "WAN", local: "192.0.2.231:112", remote: "198.51.100.22:112", lastIn: -1, lastOut: 50 * time.Hour, portExternal: 112,
-					geo: geoRecord{country: "D\x07", subdivision: "Hesse\x1b[2J", city: "Frankfurt\r\nam Main", asNumber: 64511, organization: "Évil\x1b[2J Net\r\n"}},
+					geo: geoRecord{country: "D\x07", city: "Frankfurt\r\nam Main", asNumber: 64511, organization: "Évil\x1b[2J Net\r\n"}},
 				{status: core.ConnectionRemoved, adapter: "Ethernet 2", local: "[2001:db8::12]:112", remote: "[2001:db8:77::9]:112", rtt: time.Millisecond, lastIn: 0, lastOut: -1, portInternal: 112, portExternal: 40112,
 					geo: geoRecord{city: "Zürich"}},
 			}},
@@ -378,14 +378,14 @@ func TestTextPeer(t *testing.T) {
 	}
 }
 
-// TestTextPeerGeoIP tests the text of the command peer with GeoIP: each connection has the country, its subdivision, the city, the AS and the ISP with its full name at its end.
+// TestTextPeerGeoIP tests the text of the command peer with GeoIP: each connection has the country, the city, the AS and the ISP with its full name at its end.
 // A value that the GeoIP files lack is the text for no value, and no control character of a value reaches the output. A peer that is reached via a relay has the table of its relays as it is.
 func TestTextPeerGeoIP(t *testing.T) {
 	c, _ := testConsole()
 	peers := testPeerRows()
 
 	line := func(cells ...any) string {
-		return fmt.Sprintf("%-8s  %-10s  %-18s  %-20s  %5s  %-7s  %-8s  %-14s  %-7s  %-11s  %-18s  %-7s  %s", cells...)
+		return fmt.Sprintf("%-8s  %-10s  %-18s  %-20s  %5s  %-7s  %-8s  %-14s  %-7s  %-18s  %-7s  %s", cells...)
 	}
 
 	expected := []string{
@@ -396,10 +396,10 @@ func TestTextPeerGeoIP(t *testing.T) {
 		"Blockchain  version 0, height 0",
 		"Packets     9 sent, 11 received",
 		"",
-		line("Status", "Adapter", "Local", "Remote", "RTT", "Last in", "Last out", "Port int / ext", "Country", "Subdivision", "City", "AS", "ISP"),
-		line("active", "WAN", "192.0.2.231:112", "198.51.100.22:41665", "360ms", "2s ago", "3m ago", "58546 / -", "DE", "Hesse", "-", "AS64511", "Example Telecommunications Holding B.V."),
-		line("inactive", "WAN", "192.0.2.231:112", "198.51.100.22:112", "-", "-", "2d ago", "- / 112", "D_", "Hesse_[2J", "Frankfurt__am Main", "AS64511", "Évil_[2J Net__"),
-		line("removed", "Ethernet 2", "[2001:db8::12]:112", "[2001:db8:77::9]:112", "1ms", "0s ago", "-", "112 / 40112", "-", "-", "Zürich", "-", "-"),
+		line("Status", "Adapter", "Local", "Remote", "RTT", "Last in", "Last out", "Port int / ext", "Country", "City", "AS", "ISP"),
+		line("active", "WAN", "192.0.2.231:112", "198.51.100.22:41665", "360ms", "2s ago", "3m ago", "58546 / -", "DE", "-", "AS64511", "Example Telecommunications Holding B.V."),
+		line("inactive", "WAN", "192.0.2.231:112", "198.51.100.22:112", "-", "-", "2d ago", "- / 112", "D_", "Frankfurt__am Main", "AS64511", "Évil_[2J Net__"),
+		line("removed", "Ethernet 2", "[2001:db8::12]:112", "[2001:db8:77::9]:112", "1ms", "0s ago", "-", "112 / 40112", "-", "Zürich", "-", "-"),
 	}
 
 	testLines(t, "peer with connections", strings.Split(strings.TrimSuffix(c.textPeer(&peers[1], true), "\n"), "\n"), expected)
@@ -415,9 +415,9 @@ func TestTextPeerGeoIP(t *testing.T) {
 	c, _ = testConsoleStyle(consoleStyle{colour: true, glyphs: true})
 
 	lines := strings.Split(c.textPeer(&peers[1], true), "\n")
-	if !strings.HasSuffix(lines[7], "  Port int / ext  Country  Subdivision  City                AS       ISP\x1b[0m") ||
-		!strings.HasSuffix(lines[8], "  58546 / —       DE       Hesse        —                   AS64511  Example Telecommunications Holding B.V.") ||
-		!strings.HasSuffix(lines[10], "  112 / 40112     —        —            Zürich              —        —") {
+	if !strings.HasSuffix(lines[7], "  Port int / ext  Country  City                AS       ISP\x1b[0m") ||
+		!strings.HasSuffix(lines[8], "  58546 / —       DE       —                   AS64511  Example Telecommunications Holding B.V.") ||
+		!strings.HasSuffix(lines[10], "  112 / 40112     —        Zürich              —        —") {
 		t.Errorf("peer with colour: %q, %q, %q", lines[7], lines[8], lines[10])
 	}
 }

@@ -202,11 +202,10 @@ func (c *console) textGeoIP(geo *geoRecord) []string {
 		c.textOrNone(c.textCut(textPrintable(geo.organization), ispLength))}
 }
 
-// textGeoIPFull returns the GeoIP information of an address as the cells of a line of the command peer: the country, its subdivision, the city, the AS and the ISP with its full name.
+// textGeoIPFull returns the GeoIP information of an address as the cells of a line of the command peer: the country, the city, the AS and the ISP with its full name.
 // The values come from the GeoIP files: no control character of them reaches the output.
 func (c *console) textGeoIPFull(geo *geoRecord) []string {
-	return []string{c.textOrNone(textPrintable(geo.country)), c.textOrNone(textPrintable(geo.subdivision)), c.textOrNone(textPrintable(geo.city)), c.textOrNone(textAS(geo.asNumber)),
-		c.textOrNone(textPrintable(geo.organization))}
+	return []string{c.textOrNone(textPrintable(geo.country)), c.textOrNone(textPrintable(geo.city)), c.textOrNone(textAS(geo.asNumber)), c.textOrNone(textPrintable(geo.organization))}
 }
 
 // textPeerFlags returns the flags of a peer as letters: R for a root peer, N for one behind a NAT, P for a passive one, T for one that is reached via a relay,
@@ -382,7 +381,7 @@ func (c *console) textRelaysTable(relays []relayRow) string {
 	})
 }
 
-// textConnections returns the table of the connections to a peer. With GeoIP, each line has the country, its subdivision, the city, the AS and the ISP of the address of the peer at its end.
+// textConnections returns the table of the connections to a peer. With GeoIP, each line has the country, the city, the AS and the ISP of the address of the peer at its end.
 func (c *console) textConnections(connections []connectionRow, withGeoIP bool) string {
 	var rows [][]string
 
@@ -410,7 +409,7 @@ func (c *console) textConnections(connections []connectionRow, withGeoIP bool) s
 
 	head := []string{"Status", "Adapter", "Local", "Remote", "RTT", "Last in", "Last out", "Port int / ext"}
 	if withGeoIP {
-		head = append(head, "Country", "Subdivision", "City", "AS", "ISP")
+		head = append(head, "Country", "City", "AS", "ISP")
 	}
 
 	return c.textTable(head, rows, []int{4}, func(column int, cell string) string {
