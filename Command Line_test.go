@@ -265,13 +265,13 @@ func TestPeerArgument(t *testing.T) {
 		{"4a93", nil, "'4a93' names 2 peers of the peer list: 4a930f22.., 4a93e811... Enter more characters.\n"},
 		{"4a0", nil, "'4a0' names 4 peers of the peer list: 4a003333.., 4a014444.., 4a025555.., 4a036666... Enter more characters.\n"},
 		{"4A", nil, "'4a' names 6 peers of the peer list: 4a003333.., 4a014444.., 4a025555.., 4a036666.., and 2 more. Enter more characters.\n"},
-		{"ab", nil, "No peer of the peer list has a Peer ID that starts with 'ab'.\n"},
-		{"4a93e9", nil, "No peer of the peer list has a Peer ID that starts with '4a93e9'.\n"},
-		{"93e8", nil, "No peer of the peer list has a Peer ID that starts with '93e8'.\n"},
-		{hex.EncodeToString(unknown)[:63], nil, "No peer of the peer list has a Peer ID that starts with '" + hex.EncodeToString(unknown)[:63] + "'.\n"},
+		{"ab", nil, "No direct connection exists to a peer whose Peer ID starts with 'ab'.\n"},
+		{"4a93e9", nil, "No direct connection exists to a peer whose Peer ID starts with '4a93e9'.\n"},
+		{"93e8", nil, "No direct connection exists to a peer whose Peer ID starts with '93e8'.\n"},
+		{hex.EncodeToString(unknown)[:63], nil, "No direct connection exists to a peer whose Peer ID starts with '" + hex.EncodeToString(unknown)[:63] + "'.\n"},
 		{"list", nil, "'list' is no Peer ID: a Peer ID is hex-encoded and 64 characters long. Its first characters name a peer of the peer list.\n"},
 		{"4a93e8g", nil, "'4a93e8g' is no Peer ID: a Peer ID is hex-encoded and 64 characters long. Its first characters name a peer of the peer list.\n"},
-		{hex.EncodeToString(keys[0]) + "11", nil, "No peer of the peer list has a Peer ID that starts with '" + hex.EncodeToString(keys[0]) + "11'.\n"},
+		{hex.EncodeToString(keys[0]) + "11", nil, "No direct connection exists to a peer whose Peer ID starts with '" + hex.EncodeToString(keys[0]) + "11'.\n"},
 
 		// The short form of a Peer ID, with the Unicode character or with dots at its end.
 		{"cfcc7777…", keys[6], ""},
@@ -281,9 +281,9 @@ func TestPeerArgument(t *testing.T) {
 		{"c…", keys[6], ""},
 		{hex.EncodeToString(keys[1]) + "…", keys[1], ""},
 		{"4a93…", nil, "'4a93' names 2 peers of the peer list: 4a930f22.., 4a93e811... Enter more characters.\n"},
-		{"ab..", nil, "No peer of the peer list has a Peer ID that starts with 'ab'.\n"},
+		{"ab..", nil, "No direct connection exists to a peer whose Peer ID starts with 'ab'.\n"},
 		{hex.EncodeToString(unknown) + "..", unknown, ""},
-		{hex.EncodeToString(unknown)[:63] + "..", nil, "No peer of the peer list has a Peer ID that starts with '" + hex.EncodeToString(unknown)[:63] + "'.\n"},
+		{hex.EncodeToString(unknown)[:63] + "..", nil, "No direct connection exists to a peer whose Peer ID starts with '" + hex.EncodeToString(unknown)[:63] + "'.\n"},
 		{"…", nil, "'…' is no Peer ID: a Peer ID is hex-encoded and 64 characters long. Its first characters name a peer of the peer list.\n"},
 		{"..", nil, "'..' is no Peer ID: a Peer ID is hex-encoded and 64 characters long. Its first characters name a peer of the peer list.\n"},
 		{"cf…cc", nil, "'cf…cc' is no Peer ID: a Peer ID is hex-encoded and 64 characters long. Its first characters name a peer of the peer list.\n"},
@@ -314,7 +314,7 @@ func TestPeerArgument(t *testing.T) {
 	if publicKey, valid := c.peerArgument(hex.EncodeToString(unknown), nil); !valid || !publicKey.Equal(unknown) || output.Len() != 0 {
 		t.Errorf("no peers: public key %x valid %t message %q", []byte(publicKey), valid, output.String())
 	}
-	if publicKey, valid := c.peerArgument("ab", nil); valid || publicKey != nil || output.String() != "No peer of the peer list has a Peer ID that starts with 'ab'.\n" {
+	if publicKey, valid := c.peerArgument("ab", nil); valid || publicKey != nil || output.String() != "No direct connection exists to a peer whose Peer ID starts with 'ab'.\n" {
 		t.Errorf("no peers: public key %x valid %t message %q", []byte(publicKey), valid, output.String())
 	}
 }
@@ -326,9 +326,9 @@ func TestChatText(t *testing.T) {
 		text     string
 		expected string
 	}{
-		{"Hello  World", "No peer of the peer list has a Peer ID that starts with '4a93'.\n"},
-		{strings.Repeat("x", 1164), "No peer of the peer list has a Peer ID that starts with '4a93'.\n"},
-		{strings.Repeat("ß", 582), "No peer of the peer list has a Peer ID that starts with '4a93'.\n"},
+		{"Hello  World", "No direct connection exists to a peer whose Peer ID starts with '4a93'.\n"},
+		{strings.Repeat("x", 1164), "No direct connection exists to a peer whose Peer ID starts with '4a93'.\n"},
+		{strings.Repeat("ß", 582), "No direct connection exists to a peer whose Peer ID starts with '4a93'.\n"},
 		{strings.Repeat("x", 1165), "The text is too long. It has 1165 bytes, a chat takes up to 1164.\n"},
 		{"x" + strings.Repeat("ß", 582), "The text is too long. It has 1165 bytes, a chat takes up to 1164.\n"},
 	}

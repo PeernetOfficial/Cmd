@@ -216,7 +216,7 @@ func (c *console) peerArgument(argument string, peers []*core.PeerInfo) (publicK
 
 	switch len(matches) {
 	case 0:
-		fmt.Fprintf(c.output, "%s has a Peer ID that starts with '%s'.\n", c.colour(colourRed, "No peer of the peer list"), argument)
+		fmt.Fprintf(c.output, "%s to a peer whose Peer ID starts with '%s'.\n", c.colour(colourRed, "No direct connection exists"), argument)
 		return nil, false
 
 	case 1:
