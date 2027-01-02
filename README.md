@@ -102,6 +102,8 @@ The command `peer` prints one peer with its full Peer ID, the features that it r
 peer 4a93
 ```
 
+The command `chat` sends a text of up to 1164 bytes to a peer and prints that it was sent, or the reason why it was not. A peer outside the peer list is named by its Peer ID and is looked up first.
+
 ### Upload
 
 The command `upload` publishes a file on the blockchain of the user. It takes the path of the file, which is the text after the command as it is entered. The path may stand in double quotes:

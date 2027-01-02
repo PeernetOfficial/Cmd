@@ -159,6 +159,8 @@ func TestConsoleCommandInput(t *testing.T) {
 		{"search ", "Usage: search <text>\n"},
 		{"chat", "Usage: chat <peer> <text>\n"},
 		{"chat 4a93", "Usage: chat <peer> <text>\n"},
+		{"chat 4a93 " + strings.Repeat("x", 1165), "The text is too long. It has 1165 bytes, a chat takes up to 1164.\n"},
+		{"chat 4a93 " + strings.Repeat("ß", 583), "The text is too long. It has 1166 bytes, a chat takes up to 1164.\n"},
 		{"status now", "Usage: status\n"},
 		{"peers all", "Usage: peers\n"},
 		{"exit now", "Usage: exit\n"},
@@ -314,5 +316,55 @@ func TestPeerArgument(t *testing.T) {
 	}
 	if publicKey, valid := c.peerArgument("ab", nil); valid || publicKey != nil || output.String() != "No peer of the peer list has a Peer ID that starts with 'ab'.\n" {
 		t.Errorf("no peers: public key %x valid %t message %q", []byte(publicKey), valid, output.String())
+	}
+}
+
+// TestChatText tests the size of the text of a chat: a text of 1164 bytes is taken, which the console shows by looking for the peer that the command names.
+// A longer text is answered with a message before that.
+func TestChatText(t *testing.T) {
+	tests := []struct {
+		text     string
+		expected string
+	}{
+		{"Hello  World", "No peer of the peer list has a Peer ID that starts with '4a93'.\n"},
+		{strings.Repeat("x", 1164), "No peer of the peer list has a Peer ID that starts with '4a93'.\n"},
+		{strings.Repeat("ß", 582), "No peer of the peer list has a Peer ID that starts with '4a93'.\n"},
+		{strings.Repeat("x", 1165), "The text is too long. It has 1165 bytes, a chat takes up to 1164.\n"},
+		{"x" + strings.Repeat("ß", 582), "The text is too long. It has 1165 bytes, a chat takes up to 1164.\n"},
+	}
+
+	for _, test := range tests {
+		var output bytes.Buffer
+		newConsole(&core.Backend{}, &output, consoleStyle{}).command("chat 4a93 " + test.text)
+
+		if output.String() != test.expected {
+			t.Errorf("text of %d bytes: output %q, expected %q", len(test.text), output.String(), test.expected)
+		}
+	}
+}
+
+// TestTextChat tests the line that the command chat prints for a text to a peer: that it was sent, or the reason why it was not.
+func TestTextChat(t *testing.T) {
+	publicKey := testPeerID([]byte{0x4a, 0x93, 0xe8}, 0x11)
+
+	tests := []struct {
+		reason        string
+		plain, styled string
+	}{
+		{"", "Chat to 4a93e811..: sent.\n", "Chat to 4a93e811…: sent.\n"},
+		{"The peer was not found.", "Chat to 4a93e811..: not sent. The peer was not found.\n", "Chat to 4a93e811…: \x1b[31mnot sent.\x1b[0m The peer was not found.\n"},
+		{"No connection to the peer.", "Chat to 4a93e811..: not sent. No connection to the peer.\n", "Chat to 4a93e811…: \x1b[31mnot sent.\x1b[0m No connection to the peer.\n"},
+	}
+
+	for _, test := range tests {
+		plain, _ := testConsoleStyle(consoleStyle{})
+		styled, _ := testConsoleStyle(consoleStyle{colour: true, glyphs: true})
+
+		if text := plain.textChat(publicKey, test.reason); text != test.plain {
+			t.Errorf("reason %q: plain line %q, expected %q", test.reason, text, test.plain)
+		}
+		if text := styled.textChat(publicKey, test.reason); text != test.styled {
+			t.Errorf("reason %q: line with colour and Unicode characters %q, expected %q", test.reason, text, test.styled)
+		}
 	}
 }

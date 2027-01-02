@@ -8,6 +8,7 @@ package main
 
 import (
 	"bufio"
+	"crypto/ed25519"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/PeernetOfficial/core"
 	"github.com/PeernetOfficial/core/dht"
+	"github.com/PeernetOfficial/core/protocol"
 	"github.com/PeernetOfficial/core/webapi"
 )
 
@@ -114,6 +116,9 @@ func (c *console) command(line string) {
 		if text = strings.TrimSpace(text); text == "" {
 			c.usage(command)
 			break
+		} else if len(text) > chatTextMax {
+			fmt.Fprintf(output, "%s It has %d bytes, a chat takes up to %d.\n", c.colour(colourRed, "The text is too long."), len(text), chatTextMax)
+			break
 		}
 
 		publicKey, valid := c.peerArgument(peerA, backend.PeerlistGet())
@@ -121,14 +126,12 @@ func (c *console) command(line string) {
 			break
 		}
 
-		peer := backend.PeerlistLookup(publicKey)
-		if peer == nil {
-			fmt.Fprintf(output, "%s\n", c.colour(colourRed, "The peer is not in the peer list."))
+		if publicKey.Equal(backend.SelfPublicKey()) {
+			fmt.Fprintf(output, "%s\n", c.colour(colourRed, "The Peer ID is the one of this client."))
 			break
 		}
 
-		peer.Chat(text)
-		fmt.Fprintf(output, "Chat to %s: sent.\n", c.textPeerShort(publicKey))
+		go chat(c, publicKey, text)
 
 	case "status":
 		c.status()
@@ -350,6 +353,41 @@ func (c *console) command(line string) {
 	case "transfers all":
 		c.transfers(true)
 	}
+}
+
+// chatTextMax is the highest size in bytes of the text of a chat. The packet that carries a text of that size has 1232 bytes, the size a packet should not exceed.
+const chatTextMax = 1232 - protocol.PacketLengthMin
+
+// chat sends the text to the peer and prints that it was sent, or the reason why it was not, see textChat.
+// A peer outside the peer list is looked up first. The reasons: the peer was not found, it is reached via a relay only, or it has no active connection.
+func chat(c *console, publicKey ed25519.PublicKey, text string) {
+	if c.backend.PeerlistLookup(publicKey) == nil {
+		fmt.Fprintf(c.output, "Chat to %s: looking up the peer.\n", c.textPeerShort(publicKey))
+	}
+
+	peer, err := webapi.PeerConnectPublicKey(c.backend, publicKey, time.Second*10)
+	if err != nil {
+		fmt.Fprint(c.output, c.textChat(publicKey, "The peer was not found."))
+		return
+	}
+
+	switch err := peer.Chat(text); {
+	case err == nil:
+		fmt.Fprint(c.output, c.textChat(publicKey, ""))
+	case peer.Relay() != nil:
+		fmt.Fprint(c.output, c.textChat(publicKey, "The peer is reached via a relay only."))
+	default:
+		fmt.Fprint(c.output, c.textChat(publicKey, "No connection to the peer."))
+	}
+}
+
+// textChat returns the line that the command chat prints for a text to the peer: that it was sent, or the reason why it was not.
+func (c *console) textChat(publicKey ed25519.PublicKey, reason string) string {
+	if reason == "" {
+		return fmt.Sprintf("Chat to %s: sent.\n", c.textPeerShort(publicKey))
+	}
+
+	return fmt.Sprintf("Chat to %s: %s %s\n", c.textPeerShort(publicKey), c.colour(colourRed, "not sent."), reason)
 }
 
 // NetworkListOutput provides a user friendly output

@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/IncSW/geoip2 v0.1.4
-	github.com/PeernetOfficial/core v0.0.0-20261228211650-10707f75a5cb
+	github.com/PeernetOfficial/core v0.0.0-20270102012937-3cbea85e7a61
 	github.com/gorilla/websocket v1.5.3
 	golang.org/x/sys v0.50.0
 )
